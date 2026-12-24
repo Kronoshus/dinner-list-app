@@ -1,0 +1,2156 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-7t8z46+N++D/mThzBsMiPlr64du9oD7EBncKlp8YPhQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://server.arcgisonline.com; connect-src 'self' https://nominatim.openstreetmap.org; frame-src https://maps.google.com https://www.google.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Dinner List</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Dinner List">
+<meta name="theme-color" content="#f3f5fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1420" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="fonts.css">
+<style>
+/* Layout: one-column phone app — sticky search/tabs header, ranked cards with a score tile, bottom sheets for edit / pick / changes */
+:root {
+  --bg: #f3f5fa; --surface: #ffffff; --surface-2: #e8ecf5; --fg: #172033; --muted: #5d6680;
+  --line: #d5dbe8; --accent: #2f5496; --accent-fg: #ffffff; --danger: #b3261e;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --tile-fg: #1b1f2a; --shadow: 0 1px 2px rgb(23 32 51 / .06), 0 4px 14px rgb(23 32 51 / .06);
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1420; --surface: #171e2d; --surface-2: #222b3e; --fg: #e8ecf5; --muted: #9aa4bd;
+  --line: #2c3650; --accent: #8fb0f0; --accent-fg: #0f1420; --danger: #f2b8b5; --shadow: none; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1420; --surface: #171e2d; --surface-2: #222b3e; --fg: #e8ecf5; --muted: #9aa4bd;
+  --line: #2c3650; --accent: #8fb0f0; --accent-fg: #0f1420; --danger: #f2b8b5; --shadow: none; color-scheme: dark }
+
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { background: var(--bg); color: var(--fg); font: 15px/1.45 var(--body); -webkit-tap-highlight-color: transparent }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg) }
+.wrap { max-width: 640px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 112px }
+button, input, select, textarea { font: inherit; color: inherit }
+button { cursor: pointer }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+
+header { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); padding-block: 14px 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px }
+.top { display: flex; align-items: center; gap: 10px }
+.brand { flex: 1; min-width: 0 }
+.eyebrow { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 600 }
+h1 { font: 800 26px/1.05 var(--display); margin: 2px 0 0; letter-spacing: -.01em; text-wrap: balance }
+.iconbtn { height: 42px; min-width: 42px; padding: 0 12px; border-radius: 21px; border: 1px solid var(--line); background: var(--surface); display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 600; font-size: 14px; position: relative }
+.iconbtn.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent }
+.dot { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--danger); color: var(--bg); font-size: 11px; font-weight: 700; display: grid; place-items: center; padding: 0 4px }
+.search { width: 100%; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); padding: 0 14px; font-size: 16px }
+.tabs { display: flex; background: var(--surface-2); border-radius: 12px; padding: 3px }
+.tabs button { flex: 1; border: 0; background: none; height: 36px; border-radius: 9px; font-weight: 600; color: var(--muted) }
+.tabs button[aria-selected="true"] { background: var(--surface); color: var(--fg); box-shadow: var(--shadow) }
+.tabs small { font-weight: 500; opacity: .7; font-variant-numeric: tabular-nums }
+.filters { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-inline: -4px; padding-inline: 4px }
+.filters::-webkit-scrollbar { display: none }
+.chip { flex: none; height: 34px; padding: 0 12px; border-radius: 17px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; font-weight: 500; white-space: nowrap }
+.chip[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg) }
+select.chip { padding-right: 8px; max-width: 170px }
+
+.summary { color: var(--muted); font-size: 13px; padding: 4px 2px 10px; font-variant-numeric: tabular-nums }
+.list { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0 }
+.card { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px 10px 10px; box-shadow: var(--shadow) }
+.tile { flex: none; width: 52px; height: 52px; border-radius: 12px; display: grid; place-content: center; text-align: center; color: var(--tile-fg); font-variant-numeric: tabular-nums }
+.tile b { font: 800 20px/1 var(--display) }
+.tile i { font: normal 600 10px/1 var(--body); opacity: .7; margin-top: 3px }
+.tile.none { background: var(--surface-2); color: var(--muted) }
+.info { flex: 1; min-width: 0 }
+.name { font-weight: 600; font-size: 16px; overflow-wrap: anywhere }
+.meta { color: var(--muted); font-size: 13px }
+.note { color: var(--muted); font-size: 13px; font-style: italic; margin-top: 2px; overflow-wrap: anywhere }
+.edited { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-left: 6px }
+.empty { text-align: center; color: var(--muted); padding: 48px 16px }
+
+.fab { position: fixed; right: max(18px, calc(env(safe-area-inset-right, 0px) + 18px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); height: 56px; padding: 0 22px; border-radius: 28px; border: 0; background: var(--accent); color: var(--accent-fg); font-weight: 700; font-size: 16px; box-shadow: 0 6px 20px rgb(0 0 0 / .25); z-index: 6 }
+
+dialog { border: 0; padding: 0; width: min(560px, 100%); max-width: 100%; max-height: 92dvh; margin: auto auto 0; border-radius: 22px 22px 0 0; background: var(--surface); color: var(--fg) }
+@media (min-width: 640px) { dialog { margin: auto; border-radius: 22px } }
+dialog::backdrop { background: rgb(8 12 20 / .5) }
+.sheet { padding: 18px max(18px, env(safe-area-inset-right, 0px)) calc(18px + env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px)); display: grid; gap: 14px }
+.sheet h2 { font: 700 22px/1.15 var(--display); margin: 0 }
+label { display: grid; gap: 5px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted) }
+.field { height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); padding: 0 12px; font-size: 16px; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--fg) }
+textarea.field { height: auto; min-height: 76px; padding: 10px 12px; resize: vertical }
+.stepper { display: flex; align-items: center; gap: 10px }
+.stepper button { width: 48px; height: 48px; border-radius: 24px; border: 1px solid var(--line); background: var(--bg); font-size: 22px; font-weight: 600 }
+.stepper .tile { width: 72px; height: 60px }
+.stepper .tile b { font-size: 26px }
+.hint { color: var(--muted); font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 400 }
+.row { display: flex; gap: 8px; flex-wrap: wrap }
+.row .grow { flex: 1 }
+.btn { height: 46px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); font-weight: 600 }
+.btn.primary { background: var(--accent); color: var(--accent-fg); border-color: transparent }
+.btn.danger { color: var(--danger); background: none }
+.iconpick { display: flex; flex-wrap: wrap; gap: 6px }
+.iconpick button { height: 38px; min-width: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-size: 18px }
+.iconpick button[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--accent) }
+
+.pick { text-align: center; padding-block: 10px }
+.pick .big { font: 800 clamp(28px, 8vw, 40px)/1.05 var(--display); text-wrap: balance; overflow-wrap: anywhere; min-height: 2.1em; display: grid; place-items: center }
+.pick .tile { margin: 12px auto 0; width: 64px; height: 64px }
+.changes { font-size: 14px; display: grid; gap: 4px; max-height: 30dvh; overflow: auto }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px }
+@media (prefers-reduced-motion: no-preference) { .card { transition: transform .12s } .card:active { transform: scale(.985) } }
+
+/* list map: full screen, Leaflet underneath, controls float on top */
+dialog.fullmap { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg) }
+.mapwrap { position: relative; width: 100%; height: 100% }
+.lmmap { position: absolute; inset: 0 }
+.lmtop { position: absolute; z-index: 1000; top: calc(env(safe-area-inset-top) + 10px); left: 10px; right: 10px; display: flex; gap: 10px; align-items: flex-start }
+.lmhead { flex: 1; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(8px); border-radius: 16px; padding: 8px 14px; box-shadow: 0 2px 10px rgba(0,0,0,.12) }
+.lmhead h2 { margin: 0; font-size: 20px }
+.lmtop .iconbtn { background: var(--surface); box-shadow: 0 2px 10px rgba(0,0,0,.12) }
+.lmchips { position: absolute; z-index: 1000; top: calc(env(safe-area-inset-top) + 82px); left: 10px; right: 10px }
+.lmchips button { box-shadow: 0 2px 8px rgba(0,0,0,.10); background: var(--surface) }
+.lmcard { position: absolute; z-index: 1000; left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 12px); background: var(--surface); border-radius: 18px; padding: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.2); display: grid; gap: 10px }
+.lmcard .card { box-shadow: none; border: 0; padding: 0 }
+.lmnote { cursor: pointer; position: absolute; z-index: 1000; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 12px); background: var(--surface); border-radius: 14px; padding: 8px 12px; font-size: 13px; color: var(--muted); box-shadow: 0 2px 10px rgba(0,0,0,.12); white-space: nowrap }
+.lmpin { display: grid; place-items: center; width: 30px; height: 22px; border-radius: 7px; font: 700 12px/1 system-ui, sans-serif; color: #1b2430; border: 1.5px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35) }
+.lmpin.try { background: #fff; color: #44516a; border-color: #44516a; font-size: 12px }
+.lmpin.sel { outline: 3px solid var(--accent); outline-offset: 1px }
+.leaflet-tooltip.lmarea { background: transparent; border: 0; box-shadow: none; color: #1b2430; font: 600 11px/1.1 system-ui, sans-serif; letter-spacing: .02em; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff }
+.leaflet-tooltip.lmarea::before { display: none }
+.lmarea b { display: inline-block; margin-left: 3px; padding: 1px 4px; border-radius: 5px; color: #1b2430; font-size: 11px; text-shadow: none }
+#lmMin { width: 100%; accent-color: var(--accent) }
+.lmmap.far .lmarea { display: none }
+
+.linkbtn { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer }
+
+/* Screens opened from the top bar keep one height (Top drinks' height when it opens), so picking a filter never moves them:
+   the list takes whatever room is left and scrolls. Edit place and settings are the same height and scroll, buttons at the bottom. */
+:root { --tall: 87dvh }
+dialog.tall { height: var(--tall) }
+dialog.tall > .sheet { height: 100%; box-sizing: border-box; display: flex; flex-direction: column }
+dialog.tall > .sheet > * { flex: none }
+dialog.tall > .sheet > .drinks { flex: 1 1 0; min-height: 0; max-height: none }
+dialog.tallform { height: var(--tall); overflow: auto }
+dialog.tallform > .sheet { min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column }
+dialog.tallform > .sheet > .row:last-child { margin-top: auto }
+</style>
+<style>
+body { margin: 0; padding-top: env(safe-area-inset-top, 0px) }
+/* Additions: region switch in the eyebrow, drink-log side button, drink rows */
+.listmenu-wrap { position: relative }
+.listbtn { border: 0; background: none; padding: 4px 0; margin: -4px 0; cursor: pointer }
+.listmenu { position: absolute; top: calc(100% + 6px); left: -6px; z-index: 20; min-width: 230px; max-width: 80vw; padding: 6px; border-radius: 14px; background: var(--accent); color: var(--accent-fg); box-shadow: 0 10px 30px rgb(8 12 20 / .35); display: grid; gap: 2px }
+.listmenu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: inherit; text-align: left; font-weight: 600; font-size: 15px }
+.listmenu button[aria-checked="true"] { background: rgb(255 255 255 / .18) }
+.listmenu button .check { margin-left: auto; font-size: 14px }
+.listmenu hr { border: 0; border-top: 1px solid rgb(255 255 255 / .25); margin: 4px 6px; width: auto }
+:root[data-theme="dark"] .listmenu button[aria-checked="true"] { background: rgb(15 20 32 / .15) }
+@media (prefers-color-scheme: dark) { .listmenu button[aria-checked="true"] { background: rgb(15 20 32 / .15) } .listmenu hr { border-top-color: rgb(15 20 32 / .25) } }
+.tile input.rate { width: 100%; border: 0; background: none; padding: 0; margin: 0; text-align: center; font: 800 26px/1 var(--display); color: inherit; font-variant-numeric: tabular-nums }
+.tile input.rate::placeholder { color: var(--muted) }
+.sheet h2:focus { outline: none }
+.thumb { flex: none; width: 44px; height: 56px; border-radius: 8px; object-fit: cover; background: var(--surface-2) }
+.photorow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; text-transform: none; letter-spacing: 0 }
+.photorow img { width: 72px; height: 96px; border-radius: 10px; object-fit: cover; cursor: zoom-in }
+.photodlg { background: #000; max-height: 100dvh; height: 100dvh; width: 100%; border-radius: 0; margin: 0; display: none; place-items: center; gap: 12px; padding: 12px }
+.photodlg[open] { display: grid; grid-template-rows: 1fr auto }
+.photodlg img { max-width: 100%; max-height: 100%; object-fit: contain; align-self: center; justify-self: center }
+.photodlg .btn { justify-self: center }
+.top .iconbtn { flex: none }
+.top.compact { gap: 6px }
+.top.compact .lbl { display: none }
+.top.compact .iconbtn { min-width: 36px; height: 38px; padding: 0 6px }
+.top.compact h1 { font-size: clamp(18px, 5.2vw, 23px) }
+h1, .listbtn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100% }
+.listmenu-wrap { min-width: 0 }
+.listbtn { display: block }
+.card { touch-action: pan-y; position: relative; z-index: 1 }
+.list > li { position: relative }
+.list > li[data-swipe]::before { position: absolute; inset: 0; border-radius: 14px; display: flex; align-items: center; padding: 0 22px; font-weight: 700; font-size: 15px }
+.list > li[data-swipe="left"]::before { content: "Map 🗺️"; justify-content: flex-end; background: #2e7d4f; color: #fff }
+.list > li[data-swipe="right"]::before { content: "📅 Reserve"; justify-content: flex-start; background: var(--accent); color: var(--accent-fg) }
+.list > li.armed::before { filter: brightness(1.15) }
+.card.settle { transition: transform .18s ease-out }
+.mapframe { width: 100%; height: min(52dvh, 420px); border: 0; border-radius: 14px; background: var(--surface-2) }
+.snack { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 86px); width: min(560px, calc(100% - 32px)); z-index: 30; display: flex; align-items: center; gap: 12px; padding: 12px 12px 15px 16px; border-radius: 14px; background: var(--fg); color: var(--bg); box-shadow: 0 8px 24px rgb(0 0 0 / .3); overflow: hidden; font-size: 15px }
+.snack span { flex: 1; min-width: 0 }
+.snack { --snack-accent: #9cbcff }
+@media (prefers-color-scheme: dark) { .snack { --snack-accent: #2f5496 } }
+.snack button { border: 0; background: none; color: var(--snack-accent); font-weight: 800; font-size: 15px; padding: 6px 10px }
+.snack i { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: var(--snack-accent); transform-origin: left }
+.snack i.run { animation: snackdrain 3s linear forwards }
+@keyframes snackdrain { from { transform: scaleX(1) } to { transform: scaleX(0) } }
+.friendbar { display: flex; align-items: center; gap: 10px; margin: 2px 0 8px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; font-weight: 600 }
+.friendbar span { flex: 1; min-width: 0 }
+.friendbar .btn { height: 36px; padding: 0 12px; font-size: 13px }
+/* iPhones zoom the page in when a control smaller than 16px is tapped */
+@supports (-webkit-touch-callout: none) { select.chip { font-size: 16px } }
+.more { display: flex; flex-wrap: wrap; gap: 8px }
+.more:empty { display: none }
+.more .iconbtn { min-width: 36px; height: 38px; padding: 0 6px }
+.toggles { display: grid; gap: 2px }
+.order { list-style: none; margin: 0; padding: 0 }
+.order .drag { display: flex; align-items: center; gap: 10px; border-radius: 12px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none }
+.order .drag label { flex: 1 }
+.order .grip { flex: none; width: 28px; text-align: center; font-size: 20px; color: var(--muted); touch-action: none; cursor: grab }
+.order .carried { opacity: .55 }
+.order .also { display: block; font-size: 12px; font-weight: 400; color: var(--muted) }
+.order .kid { margin-left: 30px; min-height: 40px; border-left: 2px solid var(--line); padding-left: 6px; border-radius: 0 12px 12px 0 }
+.order .kid .in { flex: 1; font-size: 15px; font-weight: 500 }
+.order .dropin { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 0 0 0 2px var(--accent) }
+.order .dragging { background: var(--bg); box-shadow: 0 4px 14px rgba(0,0,0,.18); position: relative; z-index: 1 }
+.toggles .edit { flex: none; height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid var(--line); background: var(--bg); font-size: 13px }
+.emojis { display: flex; flex-wrap: wrap; gap: 6px }
+.emojis button { width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); font-size: 22px }
+.emojis button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent) }
+.toggles label { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; text-transform: none; letter-spacing: 0; font-size: 15px; font-weight: 500; color: var(--fg) }
+.toggles input { appearance: none; -webkit-appearance: none; width: 46px; height: 28px; border-radius: 14px; background: var(--line); position: relative; flex: none; transition: background .15s }
+.toggles input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .3); transition: transform .15s }
+.toggles input:checked { background: var(--accent) }
+.toggles input:checked::after { transform: translateX(18px) }
+
+.drinkbtn { flex: none; align-self: stretch; width: 46px; margin: -2px -4px -2px 0; border-radius: 10px; background: var(--surface-2); display: grid; place-content: center; gap: 3px; text-align: center; font-size: 18px; line-height: 1 }
+.drinkbtn small { font: 700 12px/1 var(--body); color: var(--accent) }
+.kinds { display: flex; gap: 6px; flex-wrap: wrap }
+.kinds button { height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid var(--line); background: var(--bg); font-size: 14px; font-weight: 500 }
+.kinds button[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--accent) }
+.drinks { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; max-height: 52dvh; overflow: auto }
+.drinks .card { box-shadow: none }
+.drinks .tile { width: 44px; height: 44px }
+.drinks .tile b { font-size: 17px }
+.stepper .btn { width: auto; height: 46px; border-radius: 12px; font-size: 15px; padding: 0 16px }
+.status { font-size: 14px; color: var(--muted) }
+.status b { color: var(--fg) }
+</style>
+</head><body>
+<div class="wrap">
+  <header>
+    <div class="top">
+      <div class="brand">
+        <div class="listmenu-wrap"><button class="eyebrow listbtn" id="listBtn" aria-haspopup="menu" aria-expanded="false"><span id="listName"></span> ▾</button>
+          <div class="listmenu" id="listMenu" role="menu" hidden></div></div>
+        <h1 id="appName">Dinner List</h1>
+      </div>
+      <button class="iconbtn" id="pickBtn" aria-label="Pick a place for me">🎲<span class="lbl"> Pick</span></button>
+      <button class="iconbtn" id="listMapBtn" aria-label="Map of this list" title="Map">🗺️</button>
+      <button class="iconbtn" id="topBtn" aria-label="Top drinks" title="Top drinks">🥇🍺</button>
+      <button class="iconbtn" id="foodBtn" aria-label="Top foods" title="Top foods">🥇🍽️</button>
+      <button class="iconbtn" id="duetBtn" aria-label="Claude Duet" title="Claude Duet">✨</button>
+      <button class="iconbtn" id="oysterBtn" aria-label="Oysters" title="Oysters">🦪</button>
+      <button class="iconbtn" id="mealBtn" aria-label="Go to Breakfast List">☀️</button>
+      <button class="iconbtn" id="friendsBtn" aria-label="Friends' lists">🧑‍🤝‍🧑</button>
+      <button class="iconbtn" id="changesBtn" aria-label="Sync and export">⋯<span class="dot" id="changeDot" hidden></span></button>
+    </div>
+    <div class="more" id="moreBtns"></div>
+    <input class="search" id="q" type="search" placeholder="Search name, area or notes" autocomplete="off">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-ranked" aria-selected="true">Ranked <small id="nRanked"></small></button>
+      <button role="tab" id="tab-try" aria-selected="false">To Try <small id="nTry"></small></button>
+    </div>
+    <div class="filters" id="filters"></div>
+  </header>
+  <div class="friendbar" id="friendBar" hidden><span id="friendBarText"></span><button class="btn" id="friendBack">Back to my lists</button></div>
+  <div class="friendbar" id="installBar" hidden><span id="installText"></span><button class="btn primary" id="installBtn" hidden>Install</button><button class="btn" id="installNo">Not now</button></div>
+  <div class="summary" id="summary">Loading your list…</div>
+  <ul class="list" id="list"></ul>
+</div>
+<button class="fab" id="addBtn">＋ Add place</button>
+<div class="snack" id="snack" hidden role="status"><span id="snackText"></span><button id="snackUndo">Undo</button><i id="snackBar"></i></div>
+
+<dialog id="editDlg" class="tallform"><form class="sheet" id="editForm" method="dialog">
+  <h2 id="editTitle" tabindex="-1" autofocus>Edit</h2>
+  <label for="fName">Restaurant<input class="field" id="fName" required></label>
+  <label>Rating <span class="hint">0–10. Tap the number to type it, or use − and +. Leave unrated to keep it on To Try.</span>
+    <div class="stepper">
+      <button type="button" id="minus" aria-label="Lower rating">−</button>
+      <div class="tile" id="rTile"><input class="rate" id="rVal" inputmode="decimal" enterkeyhint="done" placeholder="–" aria-label="Rating, 0 to 10"></div>
+      <button type="button" id="plus" aria-label="Raise rating">+</button>
+      <button type="button" class="btn" id="unrate">Unrated</button>
+    </div>
+  </label>
+  <label for="fLoc">Area<input class="field" id="fLoc" list="locList" placeholder="e.g. Costa Mesa"></label>
+  <datalist id="locList"></datalist>
+  <label>Tags <span class="hint">Tap ⭐ again for two or three stars. ＋ makes a new tag. <button type="button" class="linkbtn" id="tagsManage">Tags &amp; drinks</button></span><div class="iconpick" id="iconPick"></div><span class="hint" id="iconNames"></span></label>
+  <label for="fNotes">Notes<textarea class="field" id="fNotes" placeholder="What to order, what to skip"></textarea></label>
+  <label for="fSource" id="sourceWrap">Recommended by<input class="field" id="fSource" placeholder="Who told you about it"></label>
+  <div class="row">
+    <button type="button" class="btn danger" id="delBtn">Delete</button>
+    <span class="grow"></span>
+    <button type="button" class="btn" id="cancelEdit">Cancel</button>
+    <button type="submit" class="btn primary" id="saveBtn">Save</button>
+  </div>
+</form></dialog>
+
+<dialog id="pickDlg"><div class="sheet pick">
+  <div class="eyebrow" id="pickFrom">From your filtered list</div>
+  <div class="big" id="pickName">…</div>
+  <div class="meta" id="pickMeta"></div>
+  <div class="tile" id="pickTile"><b id="pickVal"></b></div>
+  <div class="row"><button class="btn grow" id="pickClose">Done</button><button class="btn primary grow" id="pickAgain">🎲 Another</button></div>
+</div></dialog>
+
+<dialog id="chgDlg" class="tallform"><div class="sheet">
+  <h2 tabindex="-1" autofocus>Sync &amp; settings</h2>
+  <div class="status" id="syncStatus"></div>
+  <div class="changes" id="chgList"></div>
+  <div class="row">
+    <button class="btn" id="exportBtn">📤 Export list</button>
+    <span class="grow"></span>
+    <button class="btn primary" id="syncBtn">Sync now</button>
+  </div>
+  <div id="backupWrap" hidden><div class="eyebrow" style="margin-bottom:6px">Backup</div>
+    <div class="row"><button class="btn grow" id="backupBtn">💾 Back up</button><button class="btn grow" id="restoreBtn">↩️ Restore</button></div>
+    <input type="file" id="backupFile" accept=".json,application/json" hidden>
+    <p class="hint" id="backupMsg" role="status" style="margin:6px 0 0">One file with all your lists, drinks and photos. Use it to move to a new phone.</p></div>
+  <div><div class="eyebrow" style="margin-bottom:6px">Buttons at the top</div>
+    <div class="toggles" id="toggles"></div>
+    <p class="hint" style="margin:10px 0 4px">Hold a button and drag it to move it. Drop it on 🥇🍺 Top drinks or 🦪 Oysters to put it inside. Drag it back out to give it its own button on the top bar.</p>
+    <ul class="toggles order" id="btnOrder"></ul>
+    <button class="btn" id="logNew" style="margin-top:6px">＋ Add a delicacy</button></div>
+  <div id="listsGoneWrap" hidden><div class="eyebrow" style="margin-bottom:6px">Recently deleted lists</div>
+    <ul class="drinks" id="listsGone"></ul>
+    <p class="hint" style="margin:6px 0 0">You can restore a list for 7 days. After that it is gone for good.</p></div>
+  <div class="row"><span class="grow"></span><button class="btn" id="chgClose">Close</button></div>
+</div></dialog>
+
+<dialog id="drinksDlg" class="tall"><div class="sheet">
+  <div><div class="eyebrow" id="drinksEyebrow">Drinks</div><h2 id="drinksTitle" tabindex="-1" autofocus>Drinks</h2></div>
+  <div class="tabs" role="tablist" id="drinksTabs"><button role="tab" id="dtTop" aria-selected="true">🥇 Top drinks</button><button role="tab" id="dtTry" aria-selected="false">📝 To Try <small id="nTryDrinks"></small></button></div>
+  <input class="search" id="bottleQ" type="search" placeholder="Search drinks" autocomplete="off" hidden>
+  <div class="kinds" id="drinksKinds" hidden></div>
+  <div class="hint" id="drinksKindNames" hidden></div>
+  <div class="kinds" id="drinksGroups" hidden></div>
+  <ul class="drinks" id="drinksList"></ul>
+  <div class="row">
+    <button class="btn" id="drinksClose">Close</button>
+    <span class="grow"></span>
+    <button class="btn primary" id="drinkAddBtn">＋ Add a drink</button>
+  </div>
+</div></dialog>
+
+<dialog id="drinkDlg"><form class="sheet" id="drinkForm" method="dialog">
+  <div><div class="eyebrow" id="drinkPlace"></div><h2 id="drinkTitle" tabindex="-1" autofocus>Add a drink</h2></div>
+  <div class="kinds" id="dKinds"></div>
+  <label for="dName">Drink<input class="field" id="dName" required placeholder="What you had"></label>
+  <label for="dStyle" id="dStyleLbl">Style<input class="field" id="dStyle"></label>
+  <label for="dMaker" id="dMakerLbl">Made by<input class="field" id="dMaker"></label>
+  <label for="dVintage" id="dVintageLbl">Vintage<input class="field" id="dVintage" inputmode="numeric" placeholder="e.g. 2021"></label>
+  <label for="dOrigin">From<input class="field" id="dOrigin" placeholder="Region or country"></label>
+  <label>Photo<div class="photorow"><img id="dPhoto" alt="" hidden><button type="button" class="btn" id="dPhotoBtn">📷 Add photo</button><button type="button" class="btn danger" id="dPhotoDel" hidden>Remove</button></div>
+    <input type="file" id="dPhotoFile" accept="image/*" hidden></label>
+  <label>Rating <span class="hint">0–10. Tap the number to type it, or use − and +.</span>
+    <div class="stepper">
+      <button type="button" id="dMinus" aria-label="Lower rating">−</button>
+      <div class="tile" id="dTile"><input class="rate" id="dVal" inputmode="decimal" enterkeyhint="done" placeholder="–" aria-label="Rating, 0 to 10"></div>
+      <button type="button" id="dPlus" aria-label="Raise rating">+</button>
+      <button type="button" class="btn" id="dUnrate">Unrated</button>
+    </div>
+  </label>
+  <label for="dNotes">Notes<textarea class="field" id="dNotes" placeholder="Tasting notes, would you order it again?"></textarea></label>
+  <label for="dDate">Date<input class="field" id="dDate" type="date"></label>
+  <div class="row">
+    <button type="button" class="btn danger" id="dDel">Delete</button>
+    <span class="grow"></span>
+    <button type="button" class="btn" id="dCancel">Cancel</button>
+    <button type="submit" class="btn primary">Save</button>
+  </div>
+</form></dialog>
+
+<dialog id="regionDlg"><form class="sheet" id="regionForm" method="dialog">
+  <h2 tabindex="-1" autofocus>Start a new list</h2>
+  <p class="hint" style="margin:0">Moving somewhere new? Give the list a name, like the city or area. You can switch lists any time from the top of the screen.</p>
+  <label for="rName">List name<input class="field" id="rName" required placeholder="e.g. San Diego"></label>
+  <div class="row"><span class="grow"></span><button type="button" class="btn" id="rCancel">Cancel</button><button type="submit" class="btn primary">Create list</button></div>
+</form></dialog>
+
+<dialog id="listsDlg"><div class="sheet">
+  <h2 tabindex="-1" autofocus>Your lists</h2>
+  <p class="hint" style="margin:0">Tap a name to rename it. A deleted list can be restored for 7 days from ⋯ Sync &amp; settings.</p>
+  <ul class="drinks" id="listsLive"></ul>
+  <div class="row"><button class="btn" id="listsNew">＋ New list</button><span class="grow"></span><button class="btn primary" id="listsClose">Done</button></div>
+</div></dialog>
+
+<dialog id="exportDlg"><div class="sheet">
+  <div><div class="eyebrow">Export</div><h2 id="exportTitle" tabindex="-1" autofocus>Export</h2></div>
+  <p class="hint" style="margin:0">Send this list to a friend or save it. A spreadsheet opens in Excel or Google Sheets; text works in any message.</p>
+  <label class="row" style="align-items:center;text-transform:none;letter-spacing:0;font-size:15px;font-weight:500;color:var(--fg)"><input type="checkbox" id="exTry" checked style="width:20px;height:20px"> Include To Try</label>
+  <label class="row" style="align-items:center;text-transform:none;letter-spacing:0;font-size:15px;font-weight:500;color:var(--fg)"><input type="checkbox" id="exDrinks" checked style="width:20px;height:20px"> Include drinks</label>
+  <div class="row">
+    <button class="btn grow" id="exText">💬 Share as text</button>
+    <button class="btn primary grow" id="exCsv">📊 Spreadsheet</button>
+  </div>
+  <div class="row"><span class="grow"></span><button class="btn" id="exClose">Close</button></div>
+  <div class="hint" id="exMsg"></div>
+</div></dialog>
+
+<dialog id="mapDlg"><div class="sheet">
+  <div><div class="eyebrow" id="mapArea">Map</div><h2 id="mapTitle" tabindex="-1" autofocus>Map</h2></div>
+  <iframe id="mapFrame" class="mapframe" title="Map" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+  <div class="row">
+    <button class="btn grow" id="mapDir">🧭 Directions</button>
+    <button class="btn primary grow" id="mapOpen">Open Google Maps</button>
+  </div>
+  <div class="row"><span class="grow"></span><button class="btn" id="mapClose">Close</button></div>
+</div></dialog>
+
+<dialog id="listMapDlg" class="fullmap"><div class="mapwrap">
+  <div id="lmMap" class="lmmap"></div>
+  <div class="lmtop">
+    <div class="lmhead"><div class="eyebrow" id="lmEyebrow">Map</div><h2 id="lmTitle">Map</h2></div>
+    <button class="iconbtn" id="lmClose" aria-label="Close map">✕</button>
+  </div>
+  <div class="lmchips kinds" id="lmTabs"><button type="button" data-t="ranked" aria-pressed="true">⭐ Been</button><button type="button" data-t="try" aria-pressed="false">📝 To Try</button><button type="button" data-t="areas" aria-pressed="true">◌ Areas</button></div>
+  <div class="lmcard" id="lmCard" hidden></div>
+  <div class="lmcard" id="lmFilter" hidden>
+    <label for="lmMin" style="display:grid;gap:6px">Lowest score <b id="lmMinVal">Any score</b><input type="range" id="lmMin" min="0" max="10" step="0.5" value="0"></label>
+    <div><div class="eyebrow" style="margin-bottom:6px">Tags</div><div class="kinds" id="lmTags"></div><div class="hint" id="lmTagNames"></div></div>
+    <div class="row"><button type="button" class="btn" id="lmReset">Reset</button><span class="grow"></span><button type="button" class="btn primary" id="lmDone">Done</button></div>
+  </div>
+  <div class="lmnote" id="lmNote" hidden></div>
+  <div class="lmcard" id="lmMissing" hidden>
+    <div class="row" style="align-items:center"><b style="flex:1">Not on the map yet</b><button type="button" class="btn" id="lmFindAll">🔎 Find all</button></div>
+    <ul class="drinks" id="lmMissList" style="max-height:38dvh"></ul>
+    <div class="row"><span class="grow"></span><button type="button" class="btn" id="lmMissClose">Close</button></div>
+  </div>
+</div></dialog>
+
+<dialog id="tagsDlg"><div class="sheet">
+  <div><div class="eyebrow">Edit place</div><h2 tabindex="-1" autofocus>Tags</h2></div>
+  <p class="hint" style="margin:0">Switch on 🍹 for a tag to log drinks at places with that tag.</p>
+  <ul class="toggles" id="tagsList" style="list-style:none;margin:0;padding:0"></ul>
+  <div class="row"><button class="btn" id="tagsNew">＋ New tag</button><span class="grow"></span><button class="btn" id="tagsClose">Close</button></div>
+</div></dialog>
+
+<dialog id="tagDlg"><form class="sheet" id="tagForm" method="dialog">
+  <div><div class="eyebrow">Tags</div><h2 id="tagTitle" tabindex="-1" autofocus>New tag</h2></div>
+  <label>Emoji<div class="emojis" id="tagEmojis"></div><input class="field" id="tagEmoji" maxlength="16" placeholder="Or type any emoji" style="margin-top:8px"></label>
+  <label for="tagName">Name<input class="field" id="tagName" required placeholder="e.g. Pizza, Date night, Patio"></label>
+  <div class="toggles"><label>🍹 Log drinks at these places<input type="checkbox" id="tagDrinksOn"></label></div>
+  <p class="hint" id="tagErr" style="margin:0;color:var(--danger, #c62828)" hidden></p>
+  <div class="row"><button type="button" class="btn danger" id="tagDel" hidden>Delete</button><span class="grow"></span><button type="button" class="btn" id="tagCancel">Cancel</button><button class="btn primary" type="submit">Save</button></div>
+</form></dialog>
+
+<dialog id="resDlg"><div class="sheet">
+  <div><div class="eyebrow">Reservations</div><h2 id="resTitle" tabindex="-1" autofocus>Reserve</h2></div>
+  <button class="btn primary" id="resOpen" hidden></button>
+  <div><div class="eyebrow" style="margin-bottom:6px">Find a table</div>
+    <div class="row"><button class="btn grow" id="resGoogle">Google</button><button class="btn grow" id="resOT">OpenTable</button><button class="btn grow" id="resYelp">Yelp</button></div></div>
+  <label for="resLink" id="resLinkLbl">Reservation link <span class="hint">Paste the page where you book, so a swipe opens it next time.</span>
+    <input class="field" id="resLink" type="url" inputmode="url" placeholder="https://…"></label>
+  <div class="row"><span class="grow"></span><button class="btn" id="resClose">Close</button><button class="btn primary" id="resSave">Save link</button></div>
+</div></dialog>
+
+<dialog id="oystersDlg" class="tall"><div class="sheet">
+  <div><div class="eyebrow" id="oyEyebrow">Your oysters</div><h2 id="oyHead" tabindex="-1" autofocus>🦪 Oysters</h2></div>
+  <div class="kinds" id="oyKids" hidden></div>
+  <div class="tabs" role="tablist" id="oyTabs"><button role="tab" id="oyTabTried" aria-selected="true">Tried <small id="oyNTried"></small></button><button role="tab" id="oyTabTry" aria-selected="false">To Try <small id="oyNTry"></small></button></div>
+  <div class="kinds" id="oyCoast"></div>
+  <ul class="drinks" id="oyList"></ul>
+  <div class="row"><button class="btn" id="oyClose">Close</button><span class="grow"></span><button class="btn primary" id="oyAdd">＋ Add oyster</button></div>
+</div></dialog>
+
+<dialog id="oysterDlg"><form class="sheet" id="oyForm" method="dialog">
+  <h2 id="oyTitle" tabindex="-1" autofocus>Add an oyster</h2>
+  <label for="oName"><span id="oNameLbl">Oyster</span><input class="field" id="oName" required placeholder="e.g. Kumamoto"></label>
+  <label for="oOrigin">Where it's from<input class="field" id="oOrigin" list="oOriginList" placeholder="e.g. Washington (WA)"></label>
+  <datalist id="oOriginList"></datalist>
+  <label>Region<div class="kinds" id="oCoast"></div></label>
+  <label>Rating <span class="hint">0–10. Tap the number to type it. Leave unrated to keep it on To Try.</span>
+    <div class="stepper">
+      <button type="button" id="oMinus" aria-label="Lower rating">−</button>
+      <div class="tile" id="oTile"><input class="rate" id="oVal" inputmode="decimal" enterkeyhint="done" placeholder="–" aria-label="Rating, 0 to 10"></div>
+      <button type="button" id="oPlus" aria-label="Raise rating">+</button>
+      <button type="button" class="btn" id="oUnrate">Unrated</button>
+    </div>
+  </label>
+  <label for="oWhere">Where you had it<input class="field" id="oWhere" list="oWhereList" placeholder="Restaurant (optional)"></label>
+  <datalist id="oWhereList"></datalist>
+  <label for="oNotes">Notes<textarea class="field" id="oNotes" placeholder="Briny, creamy, sweet finish…"></textarea></label>
+  <label>Photo<div class="photorow"><img id="oPhoto" alt="" hidden><button type="button" class="btn" id="oPhotoBtn">📷 Add photo</button><button type="button" class="btn danger" id="oPhotoDel" hidden>Remove</button></div>
+    <input type="file" id="oPhotoFile" accept="image/*" hidden></label>
+  <label for="oDate">Date<input class="field" id="oDate" type="date"></label>
+  <div class="row">
+    <button type="button" class="btn danger" id="oDel">Delete</button>
+    <span class="grow"></span>
+    <button type="button" class="btn" id="oCancel">Cancel</button>
+    <button type="submit" class="btn primary">Save</button>
+  </div>
+</form></dialog>
+
+<dialog id="friendsDlg" class="tall"><div class="sheet">
+  <div><div class="eyebrow">Friends</div><h2 tabindex="-1" autofocus>🧑‍🤝‍🧑 Friends' lists</h2></div>
+  <p class="hint" style="margin:0">Ask a friend to send you their list from ⋯ → Export list → Spreadsheet, then import the CSV file here.</p>
+  <ul class="drinks" id="friendsList"></ul>
+  <input type="file" id="csvFile" accept=".csv,text/csv,text/comma-separated-values,text/plain" hidden>
+  <div class="row"><button class="btn" id="friendsClose">Close</button><span class="grow"></span><button class="btn primary" id="csvBtn">📥 Import a CSV</button></div>
+  <div class="hint" id="friendsMsg"></div>
+</div></dialog>
+
+<dialog id="friendNameDlg"><form class="sheet" id="friendNameForm" method="dialog">
+  <h2 tabindex="-1" autofocus>Whose list is this?</h2>
+  <p class="hint" style="margin:0" id="friendNameInfo"></p>
+  <label for="fnName">Name<input class="field" id="fnName" required placeholder="e.g. Jen — San Diego"></label>
+  <div class="row"><span class="grow"></span><button type="button" class="btn" id="fnCancel">Cancel</button><button type="submit" class="btn primary">Import</button></div>
+</form></dialog>
+
+<dialog id="friendPlaceDlg"><div class="sheet">
+  <div><div class="eyebrow" id="fpFrom"></div><h2 id="fpName" tabindex="-1" autofocus></h2></div>
+  <div class="row" style="align-items:center;flex-wrap:nowrap"><div class="tile" id="fpTile"><b id="fpVal"></b></div><div class="info"><div class="meta" id="fpMeta"></div><div class="note" id="fpNotes"></div></div></div>
+  <div class="row"><button class="btn" id="fpClose">Close</button><span class="grow"></span><button class="btn primary" id="fpAdd">＋ Add to my To Try</button></div>
+  <div class="hint" id="fpMsg"></div>
+</div></dialog>
+
+<dialog id="groupDlg"><form class="sheet" id="groupForm" method="dialog">
+  <h2 tabindex="-1" autofocus>Add a region</h2>
+  <label for="gName">Region<input class="field" id="gName" required placeholder="e.g. Gulf, Kentucky, Japan"></label>
+  <label>Emoji <span class="hint">Optional. Add a region again to change its emoji.</span><div class="emojis" id="gEmojis"></div>
+    <input class="field" id="gEmoji" maxlength="16" placeholder="Or type any emoji" style="margin-top:8px"></label>
+  <div class="row"><span class="grow"></span><button type="button" class="btn" id="gCancel">Cancel</button><button type="submit" class="btn primary">Add</button></div>
+</form></dialog>
+
+<dialog id="logDlg"><form class="sheet" id="logForm" method="dialog">
+  <h2 id="logTitle" tabindex="-1" autofocus>Add a delicacy</h2>
+  <div class="tabs" role="tablist" id="logType"><button type="button" role="tab" data-type="food" aria-selected="true">🍽️ Food</button><button type="button" role="tab" data-type="drink" aria-selected="false">🍹 Drink</button></div>
+  <p class="hint" style="margin:0" id="logTypeHint"></p>
+  <label>Emoji<div class="emojis" id="logEmojis"></div>
+    <input class="field" id="logEmoji" required maxlength="16" placeholder="Or type any emoji" style="margin-top:8px"></label>
+  <label for="logName">Name<input class="field" id="logName" required placeholder="e.g. Uni, Caviar, Tea"></label>
+  <p class="hint" id="logLogDrinks" style="margin:0" hidden>To log it at a place, switch on 🍹 for that place's tag in Edit place → Tags &amp; drinks.</p>
+  <div class="row">
+    <button type="button" class="btn danger" id="logDel">Delete</button>
+    <span class="grow"></span>
+    <button type="button" class="btn" id="logCancel">Cancel</button>
+    <button type="submit" class="btn primary">Save</button>
+  </div>
+</form></dialog>
+
+<dialog id="photoDlg" class="photodlg"><img id="photoBig" alt=""><button class="btn" id="photoClose">Close</button></dialog>
+
+<script src="config.js"></script>
+<script>
+const CONFIG = window.DINNER_CONFIG || {};
+// WEB = the blank copy friends install from a link (built by web-app/build.mjs): starts empty, never syncs, keeps everything in this browser
+const WEB = !!CONFIG.standalone;
+const DBKEY = 'dinner-db-v2', VIEWKEY = 'dinner-view-v2';
+const BUILTIN = WEB ? [['my-list', 'My list']] : [['la', 'LA · Orange County'], ['reno', 'Reno']];
+const KINDS_SYNC = ['places', 'drinks', 'regions'];
+// [icon, name on one place, name when filtering by it]
+const TAGS = [['⭐', 'Michelin star', 'Michelin Star Restaurants'], ['🍴', 'Michelin recommended', 'Michelin Recommended'], ['😀', 'Bib Gourmand', 'Bib Gourmand'],
+  ['🧔', 'James Beard', 'James Beard'], ['🅱️', 'Bar', 'Bars'], ['🎱', 'Dive bar', 'Dive Bars'], ['🍺', 'Brewery', 'Breweries'], ['🍹', 'Tiki bar', 'Tiki Bars'],
+  ['🍸', 'Fancy cocktail bar', 'Fancy Cocktail Bars'], ['🥃', 'Whiskey bar', 'Whiskey Bars'], ['🍷', 'Wine', 'Wine Bars & Wineries'], ['🍶', 'Sake', 'Sake'],
+  ['🦪', 'Oysters', 'Oysters'], ['🚚', 'Food truck', 'Food Trucks'], ['💀', 'Closed', 'Closed']];
+// your own tags (⋯ Edit place → ＋), kept on this phone: { emoji, name }. The emoji is saved on the place like any other tag.
+const customTags = () => db.settings.customTags || [];
+const allTags = () => TAGS.concat(customTags().map(t => [t.emoji, t.name, t.name]));
+const tagName = t => (allTags().find(x => x[0] === t) || [])[2] || t;
+// names of the chosen filter icons, shown above the list (several icons = places with any of them)
+const tagNames = () => view.tags.length ? view.tags.map(tagName).join(' or ') + ' · ' : '';
+const DRINK_ICONS = { '🍺': 'beer', '🍷': 'wine', '🍶': 'sake', '🍹': 'cocktail', '🍸': 'cocktail', '🥃': 'spirit' };
+const KINDS = [['beer', '🍺 Beer'], ['wine', '🍷 Wine'], ['sake', '🍶 Sake'], ['cocktail', '🍸 Cocktail'], ['spirit', '🥃 Whiskey']];
+// drink kinds: the built-in ones plus delicacies made as a drink (Tea…), which work the same way
+const drinkLogs = () => Object.values(db.drinks).filter(d => d.region === LOGS && d.type === 'drink' && !d.deleted && !isPend('d:' + d.id)).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0));
+const allKinds = () => KINDS.concat(drinkLogs().map(d => [d.id, d.emoji + ' ' + d.name]));
+const DRINK_KINDS = new Set(['beer', 'wine', 'sake', 'cocktail', 'spirit']);
+const KIND_HINT = { beer: ['Style', 'IPA, stout, sour…', 'Brewery'], wine: ['Grape / style', 'Pinot Noir, Champagne…', 'Winery'],
+  sake: ['Style', 'Junmai, Daiginjo, Nigori…', 'Brewery'],
+  cocktail: ['Spirit / style', 'Rum, tiki, stirred…', 'Bartender / menu'], spirit: ['Type', 'Bourbon, mezcal…', 'Distillery'] };
+const SHOWN = ['name', 'rating', 'loc', 'icons', 'notes', 'source', 'list'];
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d } catch { return d } };
+const emptyDb = () => ({ places: {}, drinks: {}, regions: {}, seq: 0, out: { places: {}, drinks: {}, regions: {} }, seeded: {}, settings: {}, lastSync: 0, syncErr: null });
+let db = emptyDb();
+let view = { region: BUILTIN[0][0], tab: 'ranked', q: '', loc: '', tags: [], ...load(VIEWKEY, {}) };
+let editing = null, draft = null, drinkPlace = null, drinkEditing = null, ddraft = null, topKinds = [];
+// All data lives in a private file in the app's own data folder (dinner-db.json).
+// In a plain browser (testing) it falls back to localStorage.
+const FS = window.Capacitor?.Plugins?.Filesystem, DBFILE = 'dinner-db.json';
+// The web app uses IndexedDB (localStorage stops at about 5 MB, a dozen photos): key "db", plus one "photo:<name>" per photo.
+// It is reopened for every use because iPhones drop the connection while the app is in the background.
+const webPhotos = {};
+async function kv(mode, use) {
+  const d = await new Promise((res, rej) => {
+    const q = indexedDB.open('dinner-list', 1);
+    q.onupgradeneeded = () => q.result.createObjectStore('kv');
+    q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
+  });
+  try {
+    return await new Promise((res, rej) => {
+      const t = d.transaction('kv', mode), out = use(t.objectStore('kv'));
+      t.oncomplete = () => res(out); t.onerror = t.onabort = () => rej(t.error);
+    });
+  } finally { d.close() }
+}
+const kvPut = entries => kv('readwrite', s => { for (const [k, v] of entries) s.put(v, k) });
+async function loadDb() {
+  if (WEB) {
+    const [keys, vals] = await kv('readonly', s => [s.getAllKeys(), s.getAll()]);
+    keys.result.forEach((k, i) => { if (k.startsWith('photo:')) webPhotos[k.slice(6)] = vals.result[i] });
+    const i = keys.result.indexOf('db'); return i < 0 ? null : JSON.parse(vals.result[i]);
+  }
+  if (FS) { try { return JSON.parse((await FS.readFile({ path: DBFILE, directory: 'DATA', encoding: 'utf8' })).data) } catch {} }
+  return load(DBKEY, null);   // browser, or the first start after this update (moves the old copy into the file)
+}
+let saveTimer, writing = Promise.resolve();
+function writeDb() {
+  clearTimeout(saveTimer); saveTimer = null;
+  if (WEB && !ready) return;   // never write over lists that did not load
+  const data = JSON.stringify(db);
+  if (WEB) { writing = writing.then(() => kvPut([['db', data]])).catch(e => alert('Could not save on this phone: ' + (e?.message || e) + '. Free up some space, then make a backup in ⋯ Settings.')); return }
+  if (!FS) { try { localStorage.setItem(DBKEY, data) } catch {} return }
+  // write a temp file, then rename it over the real one, so a crash never leaves a half-written file
+  writing = writing.then(async () => {
+    await FS.writeFile({ path: DBFILE + '.tmp', directory: 'DATA', encoding: 'utf8', data });
+    await FS.rename({ from: DBFILE + '.tmp', to: DBFILE, directory: 'DATA', toDirectory: 'DATA' });
+    localStorage.removeItem(DBKEY);
+  }).catch(e => console.error('save failed', e));
+}
+const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(writeDb, 250) };
+document.addEventListener('visibilitychange', () => { if (document.hidden) { finishPending(); if (!WEB || saveTimer) writeDb() } });
+// The web app can be open twice (a tab and the installed app): pick up what the other one saved when this one comes back.
+// shortcut: two windows side by side still overwrite each other, use a BroadcastChannel if that ever matters
+if (WEB) document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || !ready) return;
+  await writing; const got = await loadDb().catch(() => null);
+  if (got && !saveTimer) { db = got; refreshAll() }
+});
+const saveView = () => { try { localStorage.setItem(VIEWKEY, JSON.stringify({ region: view.region, home: view.home, tab: view.tab, meal: view.meal })) } catch {} };
+// Breakfast, Lunch and Dinner are separate copies of every list. Dinner uses the list id itself
+// (so the workbooks keep working); breakfast and lunch places live in "<list>@breakfast" / "<list>@lunch".
+const MEALS = [['dinner', '🌙', 'Dinner'], ['breakfast', '☀️', 'Breakfast'], ['lunch', '🥪', 'Lunch']];
+const meal = () => MEALS.find(m => m[0] === view.meal) || MEALS[0];
+const nextMeal = () => MEALS[(MEALS.indexOf(meal()) + 1) % MEALS.length];
+const appName = () => meal()[2] + ' List';
+const R = (id = view.region) => meal()[0] === 'dinner' || allRegions().find(r => r.id === id)?.friend ? id : `${id}@${meal()[0]}`;
+const pkey = p => p.region + '/' + p.id;
+const keyOf = (kind, x) => kind === 'places' ? pkey(x) : x.id;
+// built-in lists can be renamed or hidden through a region record with the same id
+const allRegions = () => {
+  const b = BUILTIN.map(([id, name]) => ({ id, name, ...db.regions[id] }));
+  return b.concat(Object.values(db.regions).filter(r => !BUILTIN.some(x => x[0] === r.id)).sort((x, y) => x.name.localeCompare(y.name)));
+};
+const regions = () => allRegions().filter(r => !r.deleted && !r.friend).map(r => [r.id, r.name]);
+const friendLists = () => allRegions().filter(r => !r.deleted && r.friend);
+const curRegion = () => allRegions().find(r => r.id === view.region && !r.deleted);
+const isFriendView = () => !!curRegion()?.friend;
+const setting = k => db.settings?.[k] !== false;
+const regionName = id => (allRegions().find(r => r.id === id) || { name: id }).name;
+// Region chips for oysters (coast) and whiskey (origin): built-in ones, ones in use, and ones added with ＋ (kept on this phone)
+// Each region can have an emoji, picked when it is added with ＋ (adding an existing name again changes its emoji)
+const GROUP_EMOJI = { West: '🌊', East: '🌅' };
+const groupEmoji = (kind, v) => db.settings.groupEmoji?.[kind]?.[v] ?? GROUP_EMOJI[v] ?? '';
+const groupValues = (kind, builtIn, used) => [...new Set([...builtIn, ...used.filter(Boolean).sort(), ...(db.settings.groups?.[kind] || [])])];
+const groupChips = (kind, values, sel, all) => (all ? [['', all]] : []).concat(values.map(v => [v, (groupEmoji(kind, v) + ' ' + v).trim()]))
+  .map(([k, l]) => `<button type="button" data-c="${esc(k)}" aria-pressed="${sel === k}">${esc(l)}</button>`).join('')
+  + '<button type="button" data-add aria-label="Add a region">＋</button>';
+const REGION_EMOJIS = ['🌊', '🌅', '🏝️', '🏔️', '🌋', '🗻', '🌲', '🌾', '🏜️', '🍁', '🌴', '⛰️', '🇺🇸', '🇨🇦', '🇲🇽', '🇯🇵', '🇰🇷', '🇨🇳', '🇫🇷', '🇮🇹', '🇪🇸', '🇵🇹', '🇩🇪', '🇬🇧', '🇮🇪', '🏴󠁧󠁢󠁳󠁣󠁴󠁿', '🇦🇺', '🇳🇿', '🇨🇱', '🇦🇷', '🇿🇦', '🇬🇷'];
+let groupDone = null, groupDraftEmoji = '';
+const paintGroupEmojis = () => { $('gEmojis').innerHTML = REGION_EMOJIS.map(e => `<button type="button" data-e="${e}" aria-pressed="${groupDraftEmoji === e}">${e}</button>`).join('') };
+function addGroup(kind, then) {
+  groupDone = (name, emoji) => {
+    db.settings.groups ??= {}; const g = db.settings.groups[kind] ??= []; if (!g.includes(name)) g.push(name);
+    if (emoji) { db.settings.groupEmoji ??= {}; (db.settings.groupEmoji[kind] ??= {})[name] = emoji }
+    save(); then(name);
+  };
+  groupDraftEmoji = ''; $('gName').value = ''; $('gEmoji').value = ''; paintGroupEmojis(); $('groupDlg').showModal();
+}
+
+// red → yellow → green, same scale as the spreadsheet (0, 5, 10)
+function scoreColor(r) {
+  const stops = [[0, [248, 105, 107]], [5, [255, 235, 132]], [10, [99, 190, 123]]];
+  r = Math.max(0, Math.min(10, r));
+  const [a, b] = r <= 5 ? [stops[0], stops[1]] : [stops[1], stops[2]];
+  const t = (r - a[0]) / (b[0] - a[0]);
+  return `rgb(${a[1].map((v, i) => Math.round(v + (b[1][i] - v) * t)).join(',')})`;
+}
+const fmt = r => r == null ? '–' : (Math.round(r * 100) / 100).toString();
+const normIcons = s => (s || '').replace(/😊/g, '😀').replace(/🅱(?!\uFE0F)/g, '🅱️');
+const stars = s => (normIcons(s).match(/⭐/g) || []).length;
+const tagsOf = s => allTags().map(t => t[0]).filter(t => normIcons(s).includes(t));
+const iconsFrom = (tags, nStars) => allTags().map(([t]) => t === '⭐' ? '⭐'.repeat(nStars) : tags.includes(t) ? t : '').join('') || null;
+// a tag lets you log drinks at its places when its "Drinks" switch is on (built-in drink tags start on)
+const tagDrinks = t => db.settings.tagDrinks?.[t] ?? t in DRINK_ICONS;
+const drinkIcon = p => tagsOf(p.icons).find(tagDrinks);
+const slug = s => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'place';
+const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+
+let pending = null;   // a delete waiting out its 3-second undo window
+const isPend = key => !!pending?.keys.has(key);
+function places(region = view.region) { return Object.values(db.places).filter(p => p.region === R(region) && !p.deleted && !isPend(pkey(p))) }
+function drinksAt(p) { return Object.values(db.drinks).filter(d => !d.deleted && !isPend('d:' + d.id) && d.region === p.region && d.placeId === p.id) }
+const byRank = (a, b) => b.rating - a.rating || (a.ord ?? 0) - (b.ord ?? 0);
+
+function putMany(kind, recs) {
+  for (let rec of recs) {
+    rec = Object.fromEntries(Object.entries(rec).filter(([k]) => !k.startsWith('_')));
+    const key = keyOf(kind, rec); db[kind][key] = rec; if (!WEB) db.out[kind][key] = rec;
+  }
+  save(); render(); syncSoon();
+}
+function put(kind, rec) {
+  rec = Object.fromEntries(Object.entries(rec).filter(([k]) => !k.startsWith('_')));
+  const key = keyOf(kind, rec);
+  db[kind][key] = rec; if (!WEB) db.out[kind][key] = rec;
+  save(); render(); syncSoon();
+}
+
+function filtered(tab) {
+  const q = view.q.trim().toLowerCase();
+  return places().filter(x => x.list === tab
+    && (!view.loc || x.loc === view.loc)
+    && (!view.tags.length || view.tags.some(t => normIcons(x.icons).includes(t)))
+    && (!q || [x.name, x.loc, x.notes, x.source].join(' ').toLowerCase().includes(q)));
+}
+
+function render() {
+  if (!curRegion()) view.region = view.home && regions().some(r => r[0] === view.home) ? view.home : (regions()[0] || BUILTIN[0])[0];
+  const friend = isFriendView();
+  if (!friend) view.home = view.region;
+  const all = places();
+  $('listName').textContent = (friend ? '👀 ' : '') + regionName(view.region);
+  $('friendBar').hidden = !friend; $('addBtn').hidden = friend;
+  if (friend) $('friendBarText').textContent = `${regionName(view.region)} · read-only`;
+  $('listMenu').innerHTML = regions().map(([k, l]) => `<button role="menuitemradio" aria-checked="${k === view.region}" data-region="${esc(k)}">${esc(l)}${k === view.region ? '<span class="check">✓</span>' : ''}</button>`).join('')
+    + '<hr><button role="menuitem" data-region="+manage">⚙ Manage lists…</button>';
+  if (friend) $('listMenu').querySelectorAll('[aria-checked]').forEach(b => b.setAttribute('aria-checked', 'false'));
+  document.title = regionName(view.region) + ' ' + appName();
+  $('appName').textContent = appName();
+  paintHeadButtons();
+  const [, nextIcon, nextName] = nextMeal();
+  $('mealBtn').textContent = nextIcon; $('mealBtn').setAttribute('aria-label', `Go to ${nextName} List`); $('mealBtn').title = `${nextName} List`;
+  $('nRanked').textContent = all.filter(x => x.list === 'ranked').length;
+  $('nTry').textContent = all.filter(x => x.list === 'try').length;
+  for (const t of ['ranked', 'try']) $('tab-' + t).setAttribute('aria-selected', view.tab === t);
+  const n = KINDS_SYNC.reduce((s, k) => s + Object.keys(db.out[k]).length, 0);
+  $('changeDot').hidden = !n; $('changeDot').textContent = n;
+
+  // filters: area + tags present in this tab
+  const inTab = all.filter(x => x.list === view.tab);
+  const locs = {}; inTab.forEach(x => x.loc && (locs[x.loc] = (locs[x.loc] || 0) + 1));
+  const tagCounts = allTags().map(([t, l]) => [t, l, inTab.filter(x => normIcons(x.icons).includes(t)).length]).filter(t => t[2]);
+  $('filters').innerHTML =
+    `<select class="chip" id="locSel" aria-label="Area"><option value="">All areas</option>${Object.keys(locs).sort().map(l => `<option ${l === view.loc ? 'selected' : ''} value="${esc(l)}">${esc(l)} (${locs[l]})</option>`).join('')}</select>` +
+    tagCounts.map(([t, l, c]) => `<button class="chip" data-tag="${t}" aria-pressed="${view.tags.includes(t)}" title="${tagName(t)}" aria-label="${tagName(t)}">${t} ${c}</button>`).join('');
+  $('locSel').onchange = e => { view.loc = e.target.value; render() };
+  $('filters').querySelectorAll('[data-tag]').forEach(b => b.onclick = () => { const t = b.dataset.tag; view.tags = view.tags.includes(t) ? view.tags.filter(x => x !== t) : [...view.tags, t]; render() });
+  $('filters').querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  $('locList').innerHTML = [...new Set(all.map(x => x.loc).filter(Boolean))].sort().map(l => `<option value="${esc(l)}">`).join('');
+
+  let list = filtered(view.tab);
+  if (view.tab === 'ranked') {
+    // rank against the full ranked list so filters keep true positions
+    const full = all.filter(x => x.list === 'ranked').sort(byRank);
+    const rank = new Map(); full.forEach((x, i) => rank.set(x.id, i && x.rating === full[i - 1].rating ? rank.get(full[i - 1].id) : i + 1));
+    list.sort(byRank).forEach(x => x._rank = rank.get(x.id));
+    const avg = list.length ? list.reduce((s, x) => s + x.rating, 0) / list.length : 0;
+    $('summary').textContent = list.length ? `${tagNames()}${list.length} place${list.length === 1 ? '' : 's'} · average ${avg.toFixed(2)} of 10` : '';
+  } else {
+    list.sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0));
+    $('summary').textContent = list.length ? `${tagNames()}${list.length} place${list.length === 1 ? '' : 's'} waiting for a visit` : '';
+  }
+  $('list').innerHTML = list.length ? list.map(x => {
+    const di = !friend && drinkIcon(x), nd = di ? drinksAt(x).length : 0;
+    const oy = !friend && normIcons(x.icons).includes('🦪'), no = oy ? oystersAt(x).length : 0;
+    return `<li><button class="card" data-id="${esc(x.id)}">
+      ${x.rating != null ? `<div class="tile" style="background:${scoreColor(x.rating)}"><b>${fmt(x.rating)}</b>${x._rank ? `<i>#${x._rank}</i>` : ''}</div>` : `<div class="tile none"><b>?</b></div>`}
+      <div class="info">
+        <div class="name">${esc(x.name)} ${x.icons ? `<span aria-hidden="true">${esc(normIcons(x.icons))}</span>` : ''}${!friend && db.out.places[pkey(x)] ? '<span class="edited">unsynced</span>' : ''}</div>
+        <div class="meta">${esc([x.loc, sourceText(x.source)].filter(Boolean).join(' · ') || 'Area not set')}</div>
+        ${x.notes ? `<div class="note">${esc(x.notes)}</div>` : ''}
+      </div>${di ? `<span class="drinkbtn" data-drinks="${esc(x.id)}" role="button" aria-label="Drinks at ${esc(x.name)}">${di}<small>${nd || '+'}</small></span>` : ''}${oy ? `<span class="drinkbtn" data-oysters="${esc(x.id)}" role="button" aria-label="Oysters at ${esc(x.name)}">🦪<small>${no || '+'}</small></span>` : ''}</button></li>`;
+  }).join('')
+    : `<li class="empty">${all.length ? 'Nothing matches. Clear the search or filters.' : WEB ? 'Nothing here yet. Tap ＋ Add place to start.' : 'Your list shows up here.'}</li>`;
+}
+
+function sourceText(s) { return !s || s === 'To Try' ? '' : s === 'Try Again' ? 'Try again' : 'via ' + s }
+const findPlace = id => db.places[R() + '/' + id];
+$('list').onclick = e => {
+  if (Date.now() - swipedAt < 400) return;
+  const s = e.target.closest('[data-drinks]'); if (s) return openDrinks(findPlace(s.dataset.drinks));
+  const o = e.target.closest('[data-oysters]'); if (o) return openOysters(findPlace(o.dataset.oysters));
+  const c = e.target.closest('.card'); if (!c) return;
+  if (isFriendView()) openFriendPlace(findPlace(c.dataset.id)); else openEdit(findPlace(c.dataset.id));
+};
+$('q').oninput = e => { view.q = e.target.value; render() };
+for (const t of ['ranked', 'try']) $('tab-' + t).onclick = () => { view = { ...view, tab: t, loc: '', tags: [] }; saveView(); render(); scrollTo({ top: 0 }) };
+const switchRegion = id => { view = { ...view, region: id, tab: 'ranked', loc: '', tags: [], q: '' }; $('q').value = ''; saveView(); render(); scrollTo({ top: 0 }) };
+const menuOpen = open => { $('listMenu').hidden = !open; $('listBtn').setAttribute('aria-expanded', open) };
+$('listBtn').onclick = e => { e.stopPropagation(); menuOpen($('listMenu').hidden) };
+$('listMenu').onclick = e => {
+  const b = e.target.closest('[data-region]'); if (!b) return;
+  menuOpen(false);
+  if (b.dataset.region === '+manage') openLists(); else switchRegion(b.dataset.region);
+};
+document.addEventListener('click', e => { if (!$('listMenu').hidden && !e.target.closest('.listmenu-wrap')) menuOpen(false) });
+$('listsNew').onclick = () => { $('rName').value = ''; $('regionDlg').showModal() };
+$('rCancel').onclick = () => $('regionDlg').close();
+$('regionForm').onsubmit = e => {
+  e.preventDefault();
+  const name = $('rName').value.trim(); if (!name) return $('rName').focus();
+  const existing = regions().find(r => r[1].toLowerCase() === name.toLowerCase());
+  if (existing) { $('regionDlg').close(); $('listsDlg').close(); return switchRegion(existing[0]) }
+  const base = slug(name); let id = base, k = 2;
+  while (allRegions().some(r => r.id === id)) id = `${base}-${k++}`;
+  put('regions', { id, name, updatedAt: Date.now() });
+  $('regionDlg').close(); $('listsDlg').close(); switchRegion(id);
+};
+
+// ---------- rating steppers ----------
+function paintTile(tile, val, r) {
+  val.value = r == null ? '' : fmt(r);
+  tile.className = 'tile' + (r == null ? ' none' : '');
+  tile.style.background = r == null ? '' : scoreColor(r);
+}
+const clampStep = (r, d) => r == null ? 5 : Math.max(0, Math.min(10, r + d));
+// typed ratings: 0–10, rounded to the nearest quarter; blank = unrated
+function typedRating(s) {
+  const n = parseFloat(String(s).replace(',', '.'));
+  return Number.isFinite(n) ? Math.round(Math.max(0, Math.min(10, n)) * 4) / 4 : null;
+}
+function wireRating(input, tile, get, set) {
+  input.oninput = () => { const r = typedRating(input.value); tile.style.background = r == null ? '' : scoreColor(r); tile.className = 'tile' + (r == null ? ' none' : '') };
+  input.onchange = () => { set(typedRating(input.value)); paintTile(tile, input, get()) };
+  input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); input.blur() } };
+}
+
+// ---------- edit sheet ----------
+const paintRating = () => paintTile($('rTile'), $('rVal'), draft.rating);
+function paintIcons() {
+  const on = tagsOf(draft.icons), n = stars(draft.icons);
+  $('iconPick').innerHTML = allTags().map(([t, l]) => `<button type="button" data-t="${esc(t)}" aria-pressed="${on.includes(t)}" title="${esc(l)}" aria-label="${esc(l)}">${t === '⭐' && n > 1 ? '⭐'.repeat(n) : esc(t)}</button>`).join('')
+    + '<button type="button" data-newtag aria-label="New tag" title="New tag">＋</button>';
+  $('iconNames').textContent = allTags().filter(([t]) => on.includes(t)).map(([t, l]) => t === '⭐' && n > 1 ? `${n} Michelin stars` : l).join(' · ');
+}
+$('iconPick').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.newtag != null) return openTag(null, t => { draft.icons = iconsFrom([...tagsOf(draft.icons), t], stars(draft.icons)); paintIcons() });
+  let on = tagsOf(draft.icons), n = stars(draft.icons), t = b.dataset.t;
+  if (t === '⭐') n = (n + 1) % 4;
+  else on = on.includes(t) ? on.filter(x => x !== t) : [...on, t];
+  draft.icons = iconsFrom(on, n);
+  paintIcons();
+};
+function openEdit(x) {
+  editing = x || null;
+  draft = x ? { ...x } : { name: '', rating: view.tab === 'ranked' ? 5 : null, loc: view.loc || '', icons: null, notes: '', source: '' };
+  $('editTitle').textContent = x ? 'Edit place' : 'Add a place';
+  $('fName').value = draft.name || ''; $('fLoc').value = draft.loc || '';
+  $('fNotes').value = draft.notes || ''; $('fSource').value = draft.source || '';
+  $('sourceWrap').hidden = draft.rating != null && !draft.source;
+  $('delBtn').hidden = !x;
+  paintRating(); paintIcons();
+  $('editDlg').showModal();
+}
+wireRating($('rVal'), $('rTile'), () => draft.rating, r => { draft.rating = r; if (r == null) $('sourceWrap').hidden = false });
+$('minus').onclick = () => { draft.rating = clampStep(draft.rating, -0.25); paintRating() };
+$('plus').onclick = () => { draft.rating = clampStep(draft.rating, 0.25); paintRating() };
+$('unrate').onclick = () => { draft.rating = null; $('sourceWrap').hidden = false; paintRating() };
+$('cancelEdit').onclick = () => $('editDlg').close();
+$('delBtn').onclick = () => {
+  const p = editing, ds = drinksAt(p);
+  $('editDlg').close();
+  deleteWithUndo(`Deleted ${p.name}`, [pkey(p), ...ds.map(d => 'd:' + d.id)], () => {
+    const now = Date.now();
+    putMany('drinks', ds.map(d => ({ ...d, deleted: true, updatedAt: now })));
+    put('places', { ...p, deleted: true, updatedAt: now });
+  });
+};
+function newId(name) {
+  const base = slug(name); let id = base, k = 2;
+  while (db.places[R() + '/' + id]) id = `${base}-${k++}`;
+  return id;
+}
+$('editForm').onsubmit = e => {
+  e.preventDefault();
+  const clean = v => (v ?? '').toString().trim() || null;
+  const rec = {
+    name: clean($('fName').value), rating: draft.rating, loc: clean($('fLoc').value),
+    icons: clean(draft.icons), notes: clean($('fNotes').value), source: clean($('fSource').value),
+  };
+  if (!rec.name) return $('fName').focus();
+  rec.list = rec.rating != null ? 'ranked' : 'try';
+  if (rec.list === 'try') rec.rating = null;
+  const now = Date.now();
+  if (!editing) put('places', { id: newId(rec.name), region: R(), ord: now, ...rec, updatedAt: now });
+  else if (SHOWN.some(f => (editing[f] ?? null) !== (rec[f] ?? null))) {
+    // a place that moves onto the ranked list goes after older places with the same score
+    const ord = editing.list !== rec.list ? now : editing.ord;
+    put('places', { ...editing, ...rec, ord, updatedAt: now });
+  }
+  $('editDlg').close();
+  if (editing && rec.list !== view.tab) { view.tab = rec.list; saveView(); render() }
+};
+$('addBtn').onclick = () => openEdit(null);
+
+// ---------- tags: your own tags, and which tags allow drinks ----------
+const TAG_EMOJIS = ['🍕', '🍣', '🍜', '🌮', '🍔', '🥩', '🍝', '🥐', '☕', '🍦', '🍩', '🥟', '🍛', '🥗', '🦞', '🦀', '🍗', '🥂', '🍾', '🧉', '🎵', '🌅', '🐶', '💸', '💎', '❤️', '🔥', '👶', '🏖️', '🎉', '🌿', '🏆'];
+let tagEditing = null, tagThen = null;
+function paintTagsList() {
+  $('tagsList').innerHTML = allTags().map(([t, l]) => {
+    const own = customTags().some(c => c.emoji === t);
+    return `<li class="row" style="align-items:center;flex-wrap:nowrap;gap:10px"><label style="flex:1">${esc(t + ' ' + l)}
+      <input type="checkbox" data-tagdrinks="${esc(t)}" aria-label="Drinks at ${esc(l)}" ${tagDrinks(t) ? 'checked' : ''}></label>
+      ${own ? `<button type="button" class="edit" data-tagedit="${esc(t)}">Edit</button>` : ''}</li>`;
+  }).join('');
+}
+$('tagsList').onchange = e => { const t = e.target.dataset.tagdrinks; if (!t) return; (db.settings.tagDrinks ??= {})[t] = e.target.checked; save(); render() };
+$('tagsList').onclick = e => { const b = e.target.closest('[data-tagedit]'); if (b) openTag(customTags().find(c => c.emoji === b.dataset.tagedit), paintTagsList) };
+$('tagsManage').onclick = e => { e.preventDefault(); paintTagsList(); $('tagsDlg').showModal() };
+$('tagsNew').onclick = () => openTag(null, paintTagsList);
+$('tagsClose').onclick = () => $('tagsDlg').close();
+const paintTagEmojis = () => { const cur = $('tagEmoji').value.trim(); $('tagEmojis').innerHTML = TAG_EMOJIS.map(e => `<button type="button" data-e="${e}" aria-pressed="${cur === e}">${e}</button>`).join('') };
+function openTag(t, then) {
+  tagEditing = t || null; tagThen = then;
+  $('tagTitle').textContent = t ? 'Edit tag' : 'New tag';
+  $('tagEmoji').value = t?.emoji || ''; $('tagName').value = t?.name || '';
+  $('tagDrinksOn').checked = t ? tagDrinks(t.emoji) : false;
+  $('tagDel').hidden = !t; $('tagErr').hidden = true;
+  paintTagEmojis(); $('tagDlg').showModal();
+}
+$('tagEmojis').onclick = e => { const b = e.target.closest('[data-e]'); if (b) { $('tagEmoji').value = b.dataset.e; paintTagEmojis() } };
+$('tagEmoji').oninput = paintTagEmojis;
+$('tagCancel').onclick = () => $('tagDlg').close();
+$('tagForm').onsubmit = e => {
+  e.preventDefault();
+  const emoji = $('tagEmoji').value.trim(), name = $('tagName').value.trim();
+  const err = m => { $('tagErr').textContent = m; $('tagErr').hidden = false };
+  if (!emoji) return err('Pick or type an emoji.');
+  if (!name) return $('tagName').focus();
+  if (emoji !== tagEditing?.emoji && allTags().some(x => x[0] === emoji)) return err(`${emoji} is already a tag.`);
+  const list = customTags().filter(c => c !== tagEditing);
+  db.settings.customTags = [...list, { emoji, name }];
+  (db.settings.tagDrinks ??= {})[emoji] = $('tagDrinksOn').checked;
+  if (tagEditing && tagEditing.emoji !== emoji) delete db.settings.tagDrinks[tagEditing.emoji];
+  save(); render(); $('tagDlg').close(); tagThen?.(emoji);
+};
+$('tagDel').onclick = () => {
+  if (!confirm(`Delete the ${tagEditing.emoji} ${tagEditing.name} tag? Places keep the emoji, but it is no longer a tag you can filter by.`)) return;
+  db.settings.customTags = customTags().filter(c => c !== tagEditing); save(); render(); $('tagDlg').close(); tagThen?.();
+};
+
+// ---------- drinks ----------
+function photoSrc(d) {
+  const p = d?.photo; if (!p) return null;
+  if (!p.startsWith('local:')) return p;
+  const name = p.slice(6);
+  if (FS && photoBase) return window.Capacitor.convertFileSrc(photoBase + '/' + name);
+  return (WEB ? webPhotos : db.localPhotos)?.[name] || null;
+}
+function drinkRow(d, withPlace) {
+  const p = withPlace && d.placeId && db.places[d.region + '/' + d.placeId];
+  const kindIcon = (allKinds().find(k => k[0] === d.kind) || ['', ''])[1].split(' ')[0];
+  const meta = [p ? p.name : '', d.style, d.maker, d.vintage, !p && d.origin, !p && d.where].filter(Boolean).join(' · ');
+  const src = photoSrc(d);
+  return `<li><button class="card" data-drink="${esc(d.id)}">
+    ${d.rating != null ? `<div class="tile" style="background:${scoreColor(d.rating)}"><b>${fmt(d.rating)}</b></div>` : `<div class="tile none"><b>?</b></div>`}
+    <div class="info"><div class="name">${esc(d.name)} <span aria-hidden="true">${kindIcon}</span>${db.out.drinks[d.id] ? '<span class="edited">unsynced</span>' : ''}</div>
+      ${meta ? `<div class="meta">${esc(meta)}</div>` : ''}${d.notes ? `<div class="note">${esc(d.notes)}</div>` : ''}</div>
+    ${src ? `<img class="thumb" src="${esc(src)}" alt="" loading="lazy">` : ''}</button></li>`;
+}
+const drinkSort = (a, b) => (b.rating ?? -1) - (a.rating ?? -1) || (b.date || '').localeCompare(a.date || '') || a.name.localeCompare(b.name);
+const BOTTLES = 'bottles';
+// drinks not tied to a place are stored under region "bottles"; list "try" puts one on To Try
+const bottles = () => Object.values(db.drinks).filter(d => d.region === BOTTLES && d.list !== 'try' && !d.deleted && !isPend('d:' + d.id));
+const tryDrinks = () => Object.values(db.drinks).filter(d => d.region === BOTTLES && d.list === 'try' && !d.deleted && !isPend('d:' + d.id));
+let drinkTab = 'top', bottleQ = '', bottleGroup = '', drinkNewList = 'bottle';
+// regions added for one drink kind (whiskey keeps its older key)
+const bottleGroupKey = () => topKinds[0] === 'spirit' ? 'whiskey' : 'drinks:' + topKinds[0];
+function paintDrinks() {
+  let list, empty;
+  const kindName = k => (allKinds().find(x => x[0] === k) || ['', ''])[1].split(' ').slice(1).join(' ');
+  // chips for what sits inside Top drinks (set in settings): drink kinds filter the list, Oysters and delicacies open their own screen
+  const inside = kidsOf('top');
+  const kindChips = () => inside.map(([key, e, l]) => key.startsWith('kind:')
+    ? `<button type="button" data-k="${key.slice(5)}" aria-pressed="${topKinds.includes(key.slice(5))}" title="${esc(l)}" aria-label="${esc(l)}">${e}</button>`
+    : `<button type="button" data-open="${esc(key)}" title="${esc(l)}" aria-label="${esc(l)}">${e}</button>`).join('');
+  $('drinksTabs').hidden = !!drinkPlace;
+  $('bottleQ').hidden = !!drinkPlace;
+  $('drinksKindNames').hidden = true;
+  if (drinkPlace) {
+    list = drinksAt(drinkPlace).sort(drinkSort);
+    $('drinksEyebrow').textContent = 'Drinks at'; $('drinksTitle').textContent = drinkPlace.name;
+    $('drinksKinds').hidden = $('drinksGroups').hidden = true; $('drinkAddBtn').hidden = false; $('drinkAddBtn').textContent = '＋ Add a drink';
+    empty = 'No drinks yet. Add the first one.';
+  } else {
+    $('dtTop').setAttribute('aria-selected', drinkTab === 'top'); $('dtTry').setAttribute('aria-selected', drinkTab === 'try');
+    $('nTryDrinks').textContent = tryDrinks().length;
+    const q = bottleQ.trim().toLowerCase();
+    const hit = d => !q || [d.name, d.style, d.maker, d.origin, d.vintage, d.notes, d.where].join(' ').toLowerCase().includes(q);
+    let all;
+    if (drinkTab === 'top') {
+      // every drink: at places on all your lists (breakfast, lunch and dinner) plus your bottles; unrated ones last
+      const atPlaces = Object.values(db.drinks).filter(d => !d.deleted && !isPend('d:' + d.id) && d.placeId && allKinds().some(k => k[0] === d.kind)
+        && db.places[d.region + '/' + d.placeId] && !db.places[d.region + '/' + d.placeId].deleted && !curRegionOf(db.places[d.region + '/' + d.placeId])?.friend);
+      all = atPlaces.concat(bottles()).filter(hit);
+      $('drinksEyebrow').textContent = 'Everything you have tried'; $('drinksTitle').textContent = 'Top drinks';
+      $('drinkAddBtn').hidden = false; $('drinkAddBtn').textContent = '＋ Add a drink';
+      empty = q ? 'Nothing matches.' : 'Log a drink and it shows up here.';
+    } else {
+      all = tryDrinks().filter(hit);
+      $('drinksEyebrow').textContent = 'Drinks you want to try'; $('drinksTitle').textContent = 'To Try';
+      $('drinkAddBtn').hidden = false; $('drinkAddBtn').textContent = '＋ Add to To Try';
+      empty = q ? 'Nothing matches.' : 'Nothing on your To Try list yet.';
+    }
+    // emoji chips, several can be on at once (a drink of any chosen kind); their names show underneath
+    $('drinksKinds').hidden = !inside.length; $('drinksKinds').innerHTML = kindChips();
+    $('drinksKindNames').hidden = !topKinds.length; $('drinksKindNames').textContent = topKinds.map(kindName).join(' · ');
+    list = all.filter(d => !topKinds.length || topKinds.includes(d.kind));
+    // one drink kind chosen: region chips from "From", plus ones added with ＋
+    const oneKind = topKinds.length === 1, gk = bottleGroupKey();
+    if (!oneKind) bottleGroup = '';
+    $('drinksGroups').hidden = !oneKind;
+    if (oneKind) {
+      $('drinksGroups').innerHTML = groupChips(gk, groupValues(gk, [], list.map(d => lastPart(d.origin))), bottleGroup, 'All regions');
+      list = list.filter(d => !bottleGroup || lastPart(d.origin) === bottleGroup);
+    }
+    list.sort(drinkSort);
+  }
+  $('drinksList').innerHTML = list.length ? list.map(d => drinkRow(d, !drinkPlace)).join('') : `<li class="empty" style="padding:24px 8px">${empty}</li>`;
+}
+$('dtTop').onclick = () => { drinkTab = 'top'; paintDrinks() };
+$('dtTry').onclick = () => { drinkTab = 'try'; paintDrinks() };
+$('bottleQ').oninput = e => { bottleQ = e.target.value; paintDrinks() };
+function openDrinks(p) { drinkPlace = p || null; paintDrinks(); if (!$('drinksDlg').open) $('drinksDlg').showModal() }
+$('drinksKinds').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.open) return openButton(b.dataset.open); const k = b.dataset.k; topKinds = topKinds.includes(k) ? topKinds.filter(x => x !== k) : [...topKinds, k]; bottleGroup = ''; paintDrinks() };
+$('drinksGroups').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.add != null) return addGroup(bottleGroupKey(), name => { bottleGroup = name; paintDrinks() });
+  bottleGroup = b.dataset.c; paintDrinks();
+};
+$('drinksList').onclick = e => { const c = e.target.closest('[data-drink]'); if (c) openDrink(db.drinks[c.dataset.drink]) };
+$('drinksClose').onclick = () => $('drinksDlg').close();
+$('drinkAddBtn').onclick = () => { drinkNewList = !drinkPlace && drinkTab === 'try' ? 'try' : 'bottle'; openDrink(null) };
+$('topBtn').onclick = () => { topKinds = []; drinkTab = 'top'; openDrinks(null) };
+
+const paintD = () => paintTile($('dTile'), $('dVal'), ddraft.rating);
+function paintKind() {
+  $('dKinds').innerHTML = allKinds().map(([k, l]) => `<button type="button" data-k="${k}" aria-pressed="${ddraft.kind === k}">${l}</button>`).join('');
+  const [lbl, ph, maker] = KIND_HINT[ddraft.kind] || ['Style', 'What kind?', 'Made by'];
+  $('dStyleLbl').firstChild.textContent = lbl; $('dStyle').placeholder = ph;
+  $('dMakerLbl').firstChild.textContent = maker;
+  $('dVintageLbl').hidden = !['wine', 'sake', 'beer'].includes(ddraft.kind);
+}
+function openDrink(d) {
+  drinkEditing = d || null;
+  const bottle = d ? d.region === BOTTLES : !drinkPlace;
+  const p = d ? d.placeId && db.places[d.region + '/' + d.placeId] : drinkPlace;
+  ddraft = d ? { ...d } : bottle ? { kind: topKinds[0] || 'wine', origin: bottleGroup || null, rating: drinkNewList === 'try' ? null : 5, date: today() } : { kind: DRINK_ICONS[drinkIcon(p)] || 'beer', rating: 5, date: today() };
+  const toTry = d ? d.list === 'try' : bottle && drinkNewList === 'try';
+  $('drinkPlace').textContent = p ? p.name : toTry ? 'To Try' : '';
+  $('drinkTitle').textContent = d ? 'Edit drink' : toTry ? 'Add to To Try' : 'Add a drink';
+  for (const f of ['name', 'style', 'maker', 'vintage', 'origin', 'notes', 'date']) $('d' + f[0].toUpperCase() + f.slice(1)).value = ddraft[f] || '';
+  paintPhoto();
+  $('dDel').hidden = !d;
+  paintKind(); paintD();
+  $('drinkDlg').showModal();
+}
+$('dKinds').onclick = e => { const b = e.target.closest('button'); if (b) { ddraft.kind = b.dataset.k; paintKind() } };
+wireRating($('dVal'), $('dTile'), () => ddraft.rating, r => { ddraft.rating = r });
+$('dMinus').onclick = () => { ddraft.rating = clampStep(ddraft.rating, -0.25); paintD() };
+$('dPlus').onclick = () => { ddraft.rating = clampStep(ddraft.rating, 0.25); paintD() };
+$('dUnrate').onclick = () => { ddraft.rating = null; paintD() };
+$('dCancel').onclick = () => $('drinkDlg').close();
+$('dDel').onclick = () => {
+  const d = drinkEditing;
+  $('drinkDlg').close();
+  deleteWithUndo(`Deleted ${d.name}`, ['d:' + d.id], () => put('drinks', { ...d, deleted: true, updatedAt: Date.now() }));
+};
+$('drinkForm').onsubmit = e => {
+  e.preventDefault();
+  const v = id => $(id).value.trim() || null;
+  const rec = { kind: ddraft.kind, name: v('dName'), style: v('dStyle'), maker: v('dMaker'), origin: v('dOrigin'),
+    vintage: $('dVintageLbl').hidden ? null : v('dVintage'), rating: ddraft.rating, notes: v('dNotes'), date: v('dDate'), photo: ddraft.photo || null };
+  if (!rec.name) return $('dName').focus();
+  const now = Date.now();
+  const list = d => d.list === 'try' && rec.rating != null ? { list: 'bottle' } : {};
+  if (drinkEditing) put('drinks', { ...drinkEditing, ...rec, ...list(drinkEditing), updatedAt: now });
+  else if (!drinkPlace) { put('drinks', { id: 'b-' + now.toString(36) + Math.random().toString(36).slice(2, 6), region: BOTTLES, placeId: null, list: drinkNewList, ord: now, ...rec, ...list({ list: drinkNewList }), updatedAt: now }); drinkNewList = 'bottle' }
+  else put('drinks', { id: 'd-' + now.toString(36) + Math.random().toString(36).slice(2, 6), placeId: drinkPlace.id, region: drinkPlace.region, ...rec, updatedAt: now });
+  $('drinkDlg').close(); paintDrinks(); if ($('oystersDlg').open) paintOysters();
+};
+
+// ---------- manage lists ----------
+function paintLists() {
+  const live = allRegions().filter(r => !r.friend && !r.deleted);
+  const count = id => places(id).length;
+  $('listsLive').innerHTML = live.map(r => `<li class="row" style="align-items:center;flex-wrap:nowrap">
+      <input class="field" style="flex:1 1 0;min-width:0;width:0" data-rename="${esc(r.id)}" value="${esc(r.name)}" aria-label="List name">
+      <span class="hint" style="white-space:nowrap">${count(r.id)} places</span>
+      <button type="button" class="btn danger" data-del="${esc(r.id)}" ${live.length < 2 ? 'disabled title="You need at least one list"' : ''}>Delete</button></li>`).join('');
+}
+// deleted lists stay restorable for 7 days, only from Sync & settings
+const RESTORE_MS = 7 * 864e5;
+function paintGone() {
+  const gone = allRegions().filter(r => !r.friend && r.deleted && !r.purged && Date.now() - (r.updatedAt || 0) < RESTORE_MS);
+  $('listsGoneWrap').hidden = !gone.length;
+  $('listsGone').innerHTML = gone.map(r => {
+    const days = Math.max(1, Math.ceil((RESTORE_MS - (Date.now() - r.updatedAt)) / 864e5));
+    return `<li class="row" style="align-items:center;flex-wrap:nowrap"><span class="grow">${esc(r.name)} <span class="hint">${places(r.id).length} places · ${days} day${days > 1 ? 's' : ''} left</span></span>
+      <button type="button" class="btn danger" data-purge="${esc(r.id)}">Delete now</button>
+      <button type="button" class="btn" data-restore="${esc(r.id)}">Restore</button></li>`;
+  }).join('');
+}
+function openLists() { paintLists(); $('listsDlg').showModal() }
+const regionRec = id => allRegions().find(r => r.id === id);
+$('listsLive').onchange = e => {
+  const id = e.target.dataset.rename, name = e.target.value.trim(); if (!id) return;
+  if (!name) { e.target.value = regionRec(id).name; return }
+  put('regions', { ...regionRec(id), name, updatedAt: Date.now() });
+};
+$('listsLive').onclick = e => {
+  const b = e.target.closest('[data-del]'); if (!b) return;
+  if (b.textContent === 'Delete') { b.textContent = 'Tap again to delete'; return }
+  put('regions', { ...regionRec(b.dataset.del), deleted: true, updatedAt: Date.now() });
+  paintLists();
+};
+$('listsGone').onclick = e => {
+  const p = e.target.closest('[data-purge]');
+  if (p) {
+    if (p.textContent === 'Delete now') { p.textContent = 'Tap again: gone for good'; return }
+    // the list record stays as a tombstone; its places (all meals) and their drinks are deleted
+    const id = p.dataset.purge, now = Date.now(), regs = [id, ...MEALS.slice(1).map(m => `${id}@${m[0]}`)];
+    const ps = Object.values(db.places).filter(x => regs.includes(x.region) && !x.deleted);
+    const ds = Object.values(db.drinks).filter(d => !d.deleted && ps.some(x => x.region === d.region && x.id === d.placeId));
+    putMany('drinks', ds.map(d => ({ ...d, deleted: true, updatedAt: now })));
+    putMany('places', ps.map(x => ({ ...x, deleted: true, updatedAt: now })));
+    put('regions', { ...regionRec(id), purged: true, updatedAt: now });
+    paintGone(); return;
+  }
+  const b = e.target.closest('[data-restore]'); if (!b) return;
+  const r = { ...regionRec(b.dataset.restore), updatedAt: Date.now() }; delete r.deleted;
+  put('regions', r); paintGone();
+};
+$('listsClose').onclick = () => $('listsDlg').close();
+
+for (const d of ['photoDlg', 'editDlg', 'pickDlg', 'chgDlg', 'drinksDlg', 'drinkDlg', 'regionDlg', 'listsDlg', 'exportDlg', 'mapDlg', 'resDlg', 'oystersDlg', 'oysterDlg', 'friendsDlg', 'friendNameDlg', 'friendPlaceDlg', 'groupDlg', 'logDlg', 'tagsDlg', 'tagDlg']) $(d).addEventListener('click', e => { if (e.target === $(d)) $(d).close() });
+
+// ---------- export ----------
+function exportRows() {
+  const all = places(), withTry = $('exTry').checked;
+  const ranked = all.filter(x => x.list === 'ranked').sort(byRank);
+  const rank = new Map(); ranked.forEach((x, i) => rank.set(x.id, i && x.rating === ranked[i - 1].rating ? rank.get(ranked[i - 1].id) : i + 1));
+  const tryList = withTry ? all.filter(x => x.list === 'try').sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0)) : [];
+  const drinks = $('exDrinks').checked ? Object.values(db.drinks).filter(d => !d.deleted && d.region === R() && db.places[d.region + '/' + d.placeId] && !db.places[d.region + '/' + d.placeId].deleted).sort(drinkSort) : [];
+  return { ranked, rank, tryList, drinks };
+}
+const exportName = () => `${regionName(view.region)} ${appName()}`.replace(/[\\/:*?"<>|·]+/g, '-').replace(/\s*-\s*/g, ' - ').trim();
+const csvCell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s };
+const csv = rows => '\ufeff' + rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+function exportText() {
+  const { ranked, rank, tryList, drinks } = exportRows();
+  const L = [`${regionName(view.region)} — ${appName()}`, ''];
+  ranked.forEach(x => L.push(`${rank.get(x.id)}. ${x.name} ${normIcons(x.icons)} — ${fmt(x.rating)}/10${x.loc ? ' · ' + x.loc : ''}${x.notes ? ' — ' + x.notes : ''}`.replace(/ +/g, ' ')));
+  if (tryList.length) { L.push('', 'To try:'); tryList.forEach(x => L.push(`• ${x.name}${x.loc ? ' · ' + x.loc : ''}${x.source && x.source !== 'To Try' ? ' (' + x.source + ')' : ''}`)) }
+  if (drinks.length) { L.push('', 'Drinks:'); drinks.forEach(d => L.push(`• ${d.name}${d.style ? ' (' + d.style + ')' : ''} — ${fmt(d.rating)}/10 at ${db.places[d.region + '/' + d.placeId].name}`)) }
+  return L.join('\n');
+}
+async function shareFiles(files) {
+  const { Filesystem, Share } = window.Capacitor?.Plugins || {};
+  if (Filesystem && Share) {
+    const uris = [];
+    for (const f of files) uris.push((await Filesystem.writeFile({ path: f.name, data: f.text, directory: 'CACHE', encoding: 'utf8' })).uri);
+    return Share.share({ title: exportName(), files: uris });
+  }
+  const real = files.map(f => new File([f.text], f.name, { type: f.type || 'text/csv' }));
+  if (WEB && matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: real })) return navigator.share({ files: real });
+  for (const f of real) {   // browser fallback: download
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click();
+  }
+}
+async function shareText(text) {
+  const { Share } = window.Capacitor?.Plugins || {};
+  if (Share) return Share.share({ title: exportName(), text });
+  if (navigator.share) return navigator.share({ title: exportName(), text });
+  await navigator.clipboard.writeText(text); $('exMsg').textContent = 'Copied to the clipboard.';
+}
+const exportGuard = fn => async () => { $('exMsg').textContent = ''; try { await fn() } catch (e) { if (!/cancel/i.test(e?.message || '')) $('exMsg').textContent = 'Could not share: ' + (e?.message || e) } };
+$('exportBtn').onclick = () => { $('chgDlg').close(); $('exportTitle').textContent = regionName(view.region); $('exMsg').textContent = ''; $('exportDlg').showModal() };
+$('exClose').onclick = () => $('exportDlg').close();
+$('exText').onclick = exportGuard(() => shareText(exportText()));
+$('exCsv').onclick = exportGuard(() => {
+  const { ranked, rank, tryList, drinks } = exportRows();
+  const files = [{ name: exportName() + '.csv', text: csv([['List', 'Rank', 'Rating', 'Restaurant', 'Icons', 'Area', 'Notes', 'Recommended by'],
+    ...ranked.map(x => ['Ranked', rank.get(x.id), x.rating, x.name, normIcons(x.icons), x.loc, x.notes, x.source]),
+    ...tryList.map(x => ['To Try', '', '', x.name, normIcons(x.icons), x.loc, x.notes, x.source])]) }];
+  if (drinks.length) files.push({ name: exportName() + ' - Drinks.csv', text: csv([['Place', 'Kind', 'Drink', 'Style', 'Made by', 'Vintage', 'Rating', 'Notes', 'Date'],
+    ...drinks.map(d => [db.places[d.region + '/' + d.placeId].name, d.kind, d.name, d.style, d.maker, d.vintage, d.rating, d.notes, d.date])]) });
+  return shareFiles(files);
+});
+
+// ---------- open links outside the app ----------
+function openExternal(url) {
+  const L = window.Capacitor?.Plugins?.AppLauncher;
+  if (L) L.openUrl({ url }).catch(() => window.open(url, '_blank')); else window.open(url, '_blank');
+}
+const placeQuery = p => [p.name, p.loc, { la: 'CA', reno: 'NV' }[p.region] || ''].filter(Boolean).join(' ');
+
+// ---------- swipe a card: left = map, right = reservations ----------
+let sw = null, swipedAt = 0;
+const SWIPE = 90;
+$('list').addEventListener('pointerdown', e => {
+  const card = e.target.closest('.card');
+  if (!card || e.button > 0) return;
+  sw = { card, li: card.parentElement, id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, lock: null };
+});
+$('list').addEventListener('pointermove', e => {
+  if (!sw || e.pointerId !== sw.id) return;
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+  if (!sw.lock && Math.hypot(dx, dy) > 10) {
+    sw.lock = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+    if (sw.lock === 'x') sw.card.setPointerCapture(e.pointerId);
+  }
+  if (sw.lock !== 'x') return;
+  sw.dx = dx;
+  sw.card.classList.remove('settle');
+  sw.card.style.transform = `translateX(${dx}px)`;
+  sw.li.dataset.swipe = dx < 0 ? 'left' : 'right';
+  sw.li.classList.toggle('armed', Math.abs(dx) > SWIPE);
+});
+function endSwipe(e) {
+  if (!sw || e.pointerId !== sw.id) return;
+  const { card, li, dx, lock } = sw; sw = null;
+  if (lock !== 'x') return;
+  swipedAt = Date.now();
+  card.classList.add('settle'); card.style.transform = '';
+  setTimeout(() => { delete li.dataset.swipe; li.classList.remove('armed') }, 200);
+  if (e.type === 'pointercancel' || Math.abs(dx) < SWIPE) return;
+  const p = findPlace(card.dataset.id);
+  if (p) dx < 0 ? openMap(p) : openRes(p);
+}
+$('list').addEventListener('pointerup', endSwipe);
+$('list').addEventListener('pointercancel', endSwipe);
+
+let mapPlace = null, resPlace = null;
+function openMap(p) {
+  mapPlace = p;
+  $('mapTitle').textContent = p.name; $('mapArea').textContent = p.loc || 'Map';
+  $('mapFrame').src = 'https://maps.google.com/maps?output=embed&z=15&q=' + encodeURIComponent(placeQuery(p));
+  $('mapDlg').showModal();
+}
+$('mapOpen').onclick = () => openExternal('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(placeQuery(mapPlace)));
+$('mapDir').onclick = () => openExternal('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(placeQuery(mapPlace)));
+$('mapClose').onclick = () => $('mapDlg').close();
+$('mapDlg').addEventListener('close', () => { $('mapFrame').src = 'about:blank' });
+
+// ---------- list map (🗺️): pins colored by score, a thin outline around each area ----------
+// Places carry lat/lng once found (bulk lookup on the PC; new places are looked up when the map opens).
+const lm = { map: null, layer: null, tabs: new Set(['ranked', 'areas']), sel: null, min: 0, tags: [] };
+const AREA_COLORS = ['#e4572e', '#2e86ab', '#7b2cbf', '#17a398', '#f29e4c', '#c2185b', '#3a7d44', '#5c6bc0', '#d81b60', '#00838f', '#8d6e63', '#ef6c00'];
+function loadLeaflet() {
+  if (window.L) return Promise.resolve();
+  return new Promise((res, rej) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'vendor/leaflet/leaflet.css'; document.head.append(css);
+    const s = document.createElement('script'); s.src = 'vendor/leaflet/leaflet.js'; s.onload = res; s.onerror = rej; document.head.append(s);
+  });
+}
+const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+function hull(pts) {
+  pts = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (pts.length < 3) return pts;
+  const lo = [], up = [];
+  for (const p of pts) { while (lo.length > 1 && cross(lo.at(-2), lo.at(-1), p) <= 0) lo.pop(); lo.push(p) }
+  for (const p of pts.slice().reverse()) { while (up.length > 1 && cross(up.at(-2), up.at(-1), p) <= 0) up.pop(); up.push(p) }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+// a soft outline: the hull of a small circle around every place, so corners come out round
+function areaShape(pts) {
+  const r = 0.0028, ring = [];
+  for (const [la, ln] of pts) for (let i = 0; i < 16; i++) { const t = i / 16 * 2 * Math.PI; ring.push([la + r * Math.sin(t), ln + r * Math.cos(t) / Math.cos(la * Math.PI / 180)]) }
+  return hull(ring);
+}
+// leave far-off strays out of an area's outline (one place 20 km away would stretch it across the map)
+function core(pts) {
+  if (pts.length < 2) return pts;
+  const med = i => pts.map(p => p[i]).sort((a, b) => a - b)[pts.length >> 1], c = [med(0), med(1)];
+  const d = pts.map(p => Math.hypot(p[0] - c[0], (p[1] - c[1]) * Math.cos(c[0] * Math.PI / 180)));
+  const m = [...d].sort((a, b) => a - b)[d.length >> 1];
+  return pts.filter((_, i) => d[i] <= Math.max(3 * m, 0.03) && d[i] < 0.12);
+}
+function paintListMap(fit) {
+  const L = window.L;
+  // filters: lowest score (places on To Try have no score and ignore it) and tags (any of them)
+  const pass = p => (p.rating == null || p.rating >= lm.min) && (!lm.tags.length || lm.tags.some(t => normIcons(p.icons).includes(t)));
+  const all = places().filter(p => lm.tabs.has(p.list) && pass(p));
+  const found = all.filter(p => p.lat != null), missing = all.length - found.length;
+  lm.layer.clearLayers();
+  const fl = [lm.min > 0 ? `${fmt(lm.min)}+` : '', lm.tags.join('')].filter(Boolean).join(' · ');
+  $('lmTabs').innerHTML = [['ranked', '⭐ Been'], ['try', '📝 To Try'], ['areas', '◌ Areas']].map(([t, l]) => `<button type="button" data-t="${t}" aria-pressed="${lm.tabs.has(t)}">${l}</button>`).join('')
+    + `<button type="button" data-t="filter" aria-pressed="${!!fl || !$('lmFilter').hidden}">🎚️ ${fl ? esc(fl) : 'Filter'}</button>`;
+  if (lm.tabs.has('areas')) {
+    // each area is drawn in the color of its average score (of the places showing)
+    const byArea = {};
+    for (const p of found.filter(p => p.loc && p.rating != null)) (byArea[p.loc] ??= []).push(p);
+    for (const [a, ps] of Object.entries(byArea)) {
+      const pts = core(ps.map(p => [p.lat, p.lng])), avg = ps.reduce((s, p) => s + p.rating, 0) / ps.length, color = scoreColor(avg);
+      L.polygon(areaShape(pts), { color, weight: 2, opacity: .9, fillColor: color, fillOpacity: .16, interactive: false }).addTo(lm.layer);
+      const c = pts.reduce((s, p) => [s[0] + p[0] / pts.length, s[1] + p[1] / pts.length], [0, 0]);
+      if (pts.length > 1) L.tooltip({ permanent: true, direction: 'center', className: 'lmarea' }).setLatLng(c).setContent(`${esc(a)} <b style="background:${color}">${avg.toFixed(1)}</b>`).addTo(lm.layer);
+    }
+  }
+  // best scores drawn last so they sit on top
+  for (const p of found.sort((a, b) => (a.rating ?? -1) - (b.rating ?? -1))) {
+    const tried = p.rating != null, sel = lm.sel === pkey(p);
+    const icon = L.divIcon({ className: '', iconSize: [30, 22], html: `<div class="lmpin${tried ? '' : ' try'}${sel ? ' sel' : ''}" style="${tried ? `background:${scoreColor(p.rating)}` : ''}">${tried ? fmt(p.rating) : '📝'}</div>` });
+    L.marker([p.lat, p.lng], { icon, zIndexOffset: sel ? 1000 : 0, title: p.name }).on('click', e => { if (lm.placing) return placeAt(e.latlng); lm.sel = pkey(p); paintListMap(); showMapCard(p) }).addTo(lm.layer);
+  }
+  if (!lm.placing) {
+    $('lmNote').hidden = !missing || !$('lmCard').hidden || !$('lmFilter').hidden || !$('lmMissing').hidden;
+    $('lmNote').textContent = `${missing} place${missing === 1 ? '' : 's'} not on the map yet · fix`;
+  }
+  if (fit && found.length) lm.map.fitBounds(L.latLngBounds(found.map(p => [p.lat, p.lng])), { padding: [30, 30], paddingTopLeft: [20, 130] });
+}
+function paintMapFilter() {
+  const inList = allTags().filter(([t]) => places().some(p => normIcons(p.icons).includes(t)));
+  $('lmMin').value = lm.min; $('lmMinVal').textContent = lm.min > 0 ? `${fmt(lm.min)} and up` : 'Any score';
+  $('lmTags').innerHTML = inList.map(([t, l]) => `<button type="button" data-tag="${esc(t)}" aria-pressed="${lm.tags.includes(t)}" title="${esc(l)}">${esc(t)}</button>`).join('');
+  $('lmTagNames').textContent = lm.tags.map(tagName).join(' or ');
+}
+$('lmMin').oninput = e => { lm.min = +e.target.value; paintMapFilter(); paintListMap() };
+$('lmTags').onclick = e => { const t = e.target.closest('[data-tag]')?.dataset.tag; if (!t) return; lm.tags = lm.tags.includes(t) ? lm.tags.filter(x => x !== t) : [...lm.tags, t]; paintMapFilter(); paintListMap() };
+$('lmReset').onclick = () => { lm.min = 0; lm.tags = []; paintMapFilter(); paintListMap(true) };
+$('lmDone').onclick = () => { $('lmFilter').hidden = true; paintListMap(true) };
+
+function showMapCard(p) {
+  $('lmCard').innerHTML = `<div class="card" style="cursor:default">
+      ${p.rating != null ? `<div class="tile" style="background:${scoreColor(p.rating)}"><b>${fmt(p.rating)}</b></div>` : `<div class="tile none"><b>📝</b></div>`}
+      <div class="info"><div class="name">${esc(p.name)} ${esc(p.icons || '')}</div><div class="meta">${esc(p.loc || '')}</div>${p.notes ? `<div class="note">${esc(p.notes)}</div>` : ''}</div></div>
+    <div class="row"><button class="btn" data-act="move" title="Move pin">📍</button><button class="btn grow" data-act="dir">🧭 Directions</button><button class="btn primary grow" data-act="open">Open</button></div>`;
+  $('lmCard').hidden = false; $('lmNote').hidden = true;
+  $('lmCard').onclick = e => {
+    const a = e.target.closest('[data-act]')?.dataset.act;
+    if (a === 'dir') openExternal('https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(`${p.lat},${p.lng}`));
+    if (a === 'open') openEdit(p);
+    if (a === 'move') startPlacing(p);
+  };
+}
+async function openListMap() {
+  $('lmTitle').textContent = regionName(view.region); $('lmEyebrow').textContent = 'Map';
+  $('lmCard').hidden = true; lm.sel = null;
+  $('listMapDlg').showModal();
+  await loadLeaflet();
+  if (!lm.map) {
+    lm.map = L.map('lmMap', { zoomControl: false, attributionControl: true });
+    // a plain gray map with few side streets, and its labels on top
+    const esri = n => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${n}/MapServer/tile/{z}/{y}/{x}`;
+    L.tileLayer(esri('World_Light_Gray_Base'), { maxZoom: 16, attribution: '© Esri, HERE, Garmin, © OpenStreetMap' }).addTo(lm.map);
+    L.tileLayer(esri('World_Light_Gray_Reference'), { maxZoom: 16, pane: 'shadowPane' }).addTo(lm.map);
+    lm.map.setMaxZoom(16);
+    lm.map.on('zoomend', () => $('lmMap').classList.toggle('far', lm.map.getZoom() < 12));
+    lm.layer = L.layerGroup().addTo(lm.map);
+    lm.map.on('click', e => {
+      if (lm.placing) return placeAt(e.latlng);
+      lm.sel = null; $('lmCard').hidden = $('lmFilter').hidden = true; paintListMap();
+    });
+  }
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  lm.map.invalidateSize(); paintListMap(true);
+  if (lm.map.getZoom() == null) lm.map.setView([39, -98], 3);   // no pins yet
+}
+
+// places without a spot on the map: find them (OpenStreetMap search) or tap the map to place them
+const nameWords = s => norm(s).split(' ').filter(w => w.length > 2 && !['the', 'and', 'bar', 'restaurant', 'cafe', 'kitchen', 'grill'].includes(w));
+const norm = s => (s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, '');
+async function lookUp(p) {
+  const b = lm.map.getBounds().pad(0.5), box = [b.getWest(), b.getNorth(), b.getEast(), b.getSouth()].join(',');
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&bounded=1&viewbox=${box}&q=${encodeURIComponent(p.name)}`;
+  // a new list has no pins, so the map view says nothing about where to look: search by the place's area instead
+  if (WEB && !p.loc && lm.map.getZoom() < 9) return false;
+  const hits = await (await fetch(WEB && p.loc ? `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=${encodeURIComponent(p.name + ', ' + p.loc)}` : url)).json();
+  const want = nameWords(p.name);
+  const hit = hits.find(h => ['amenity', 'shop', 'tourism', 'leisure', 'building', 'craft'].includes(h.category) && nameWords(h.name).some(w => want.includes(w)));
+  if (hit) put('places', { ...p, lat: +hit.lat, lng: +hit.lon, updatedAt: Date.now() });
+  return !!hit;
+}
+function paintMissing() {
+  const miss = places().filter(p => lm.tabs.has(p.list) && p.lat == null).sort((a, b) => (a.loc || '').localeCompare(b.loc || '') || a.name.localeCompare(b.name));
+  $('lmMissList').innerHTML = miss.map(p => `<li class="row" style="align-items:center;flex-wrap:nowrap;gap:8px"><div style="flex:1;min-width:0"><div class="name" style="font-size:15px">${esc(p.name)}</div><div class="meta">${esc(p.loc || 'Area not set')}</div></div>
+    <button type="button" class="edit" data-find="${esc(pkey(p))}">🔎 Find</button><button type="button" class="edit" data-place="${esc(pkey(p))}">📍 Tap map</button></li>`).join('') || '<li class="empty">Every place is on the map.</li>';
+}
+$('lmNote').onclick = e => {
+  if (lm.placing) { if (e.target.id === 'lmPlaceCancel') { lm.placing = null; paintListMap() } return } $('lmMissing').hidden = false; $('lmCard').hidden = $('lmFilter').hidden = $('lmNote').hidden = true; paintMissing() };
+$('lmMissClose').onclick = () => { $('lmMissing').hidden = true; paintListMap() };
+$('lmMissList').onclick = async e => {
+  const f = e.target.closest('[data-find]'), pl = e.target.closest('[data-place]');
+  if (pl) return startPlacing(db.places[pl.dataset.place]);
+  if (!f) return;
+  f.disabled = true; f.textContent = '…';
+  const ok = await lookUp(db.places[f.dataset.find]).catch(() => false);
+  f.textContent = ok ? '✓ Found' : 'Not found'; if (ok) { paintListMap(WEB); setTimeout(paintMissing, 700) }
+};
+$('lmFindAll').onclick = async () => {
+  const btn = $('lmFindAll'), miss = places().filter(p => lm.tabs.has(p.list) && p.lat == null); let n = 0, i = 0;
+  btn.disabled = true;
+  for (const p of miss) {
+    btn.textContent = `Looking… ${++i} of ${miss.length}`;
+    if (await lookUp(p).catch(() => false)) n++;
+    await new Promise(r => setTimeout(r, 1100));   // OpenStreetMap asks for at most one search a second
+  }
+  btn.disabled = false; btn.textContent = `🔎 Find all (found ${n})`; paintMissing(); paintListMap(WEB);
+};
+function placeAt(ll) {
+  const p = lm.placing; lm.placing = null;
+  put('places', { ...p, lat: ll.lat, lng: ll.lng, updatedAt: Date.now() }); lm.sel = pkey(p);
+  paintListMap(); showMapCard(db.places[pkey(p)]);
+}
+function startPlacing(p) {
+  lm.placing = p; $('lmMissing').hidden = $('lmCard').hidden = true;
+  $('lmNote').hidden = false; $('lmNote').innerHTML = `Tap the map where <b>${esc(p.name)}</b> is · <u id="lmPlaceCancel">Cancel</u>`;
+}
+
+$('listMapBtn').onclick = openListMap;
+$('lmClose').onclick = () => $('listMapDlg').close();
+$('lmTabs').onclick = e => {
+  const t = e.target.closest('[data-t]')?.dataset.t; if (!t) return;
+  if (t === 'filter') { $('lmFilter').hidden = !$('lmFilter').hidden; $('lmCard').hidden = true; paintMapFilter(); return paintListMap() }
+  lm.tabs.has(t) ? lm.tabs.delete(t) : lm.tabs.add(t); paintListMap() };
+
+function openRes(p) {
+  resPlace = p;
+  $('resTitle').textContent = p.name;
+  $('resOpen').hidden = !p.reserve;
+  if (p.reserve) { let host = p.reserve; try { host = new URL(p.reserve).hostname.replace(/^www\./, '') } catch {} $('resOpen').textContent = `📅 Book on ${host}` }
+  $('resLink').value = p.reserve || '';
+  const ro = isFriendView(); $('resLinkLbl').hidden = ro; $('resSave').hidden = ro;
+  $('resDlg').showModal();
+}
+$('resOpen').onclick = () => openExternal(resPlace.reserve);
+$('resGoogle').onclick = () => openExternal('https://www.google.com/search?q=' + encodeURIComponent(placeQuery(resPlace) + ' reservations'));
+$('resOT').onclick = () => openExternal('https://www.opentable.com/s?term=' + encodeURIComponent([resPlace.name, resPlace.loc].filter(Boolean).join(' ')));
+$('resYelp').onclick = () => openExternal('https://www.yelp.com/search?find_desc=' + encodeURIComponent(resPlace.name) + '&find_loc=' + encodeURIComponent([resPlace.loc, { la: 'CA', reno: 'NV' }[resPlace.region]].filter(Boolean).join(', ')));
+$('resClose').onclick = () => $('resDlg').close();
+$('resSave').onclick = () => {
+  let url = $('resLink').value.trim();
+  if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+  if ((resPlace.reserve || '') !== url) put('places', { ...resPlace, reserve: url || null, updatedAt: Date.now() });
+  $('resDlg').close();
+};
+
+// ---------- undo bar for deletes ----------
+function deleteWithUndo(label, keys, commit) {
+  finishPending();
+  pending = { keys: new Set(keys), commit, timer: setTimeout(finishPending, 3000) };
+  $('snackText').textContent = label; $('snack').hidden = false;
+  const bar = $('snackBar'); bar.classList.remove('run'); void bar.offsetWidth; bar.classList.add('run');
+  refreshAll();
+}
+function finishPending() {
+  if (!pending) return;
+  const p = pending; pending = null; clearTimeout(p.timer); $('snack').hidden = true;
+  p.commit(); refreshAll();
+}
+$('snackUndo').onclick = () => { if (!pending) return; clearTimeout(pending.timer); pending = null; $('snack').hidden = true; refreshAll() };
+function refreshAll() {
+  render();
+  if ($('drinksDlg').open) paintDrinks();
+  if ($('oystersDlg').open) paintOysters();
+  if ($('friendsDlg').open) paintFriends();
+  if ($('chgDlg').open) paintToggles();
+}
+
+// ---------- settings: which buttons show at the top ----------
+// Pick, Map and Friends keep their places in the top row; the other buttons can be switched on and dragged into any order
+const FIXED_TOGGLES = [['pick', '🎲 Pick a place'], ['map', '🗺️ Map'], ['friends', "🧑‍🤝‍🧑 Friends' lists"]];
+// one button per drink kind: opens that kind's Tried / To Try view. Off by default (the same kinds are chips in Top drinks).
+const KIND_BTNS = [['wine', '🍷', 'Wine'], ['sake', '🍶', 'Sake'], ['spirit', '🥃', 'Whiskey'], ['beer', '🍺', 'Beer'], ['cocktail', '🍸', 'Cocktails']];
+const kindOn = k => db.settings['kind:' + k] ?? true;
+// The movable buttons, in the order chosen in settings (db.settings.btnOrder; new ones go at the end).
+// A button can sit inside another one (db.settings.btnParent): it then shows inside that button's screen, not on the top bar.
+// Drink kinds start inside 🥇🍺 Top drinks and food delicacies inside 🥇🍽️ Top foods. Top drinks holds drink kinds,
+// Top foods holds Oysters and food delicacies, and Oysters can hold food delicacies.
+const PARENTS = { top: k => k.startsWith('kind:'), food: k => k.startsWith('log:') || k === 'oysters', oysters: k => k.startsWith('log:') };
+function allButtons() {
+  return [['duet', '✨', 'Claude Duet'], ['top', '🥇🍺', 'Top drinks'], ['food', '🥇🍽️', 'Top foods'], ['oysters', oysterLog().emoji, oysterLog().name], ...kindBtns().map(([k, e, l]) => ['kind:' + k, e, l]),
+    ...customLogs().map(l => ['log:' + l.id, l.emoji, l.name])].filter(b => !WEB || b[0] !== 'duet');
+}
+const parentOf = k => { const p = (db.settings.btnParent || {})[k]; return p !== undefined ? p : k.startsWith('kind:') ? 'top' : k.startsWith('log:') ? 'food' : null };
+function movableButtons() {
+  const order = db.settings.btnOrder || [], at = k => { const i = order.indexOf(k); return i < 0 ? 1e6 : i };
+  return allButtons().map((b, i) => [b, i]).sort((x, y) => at(x[0][0]) - at(y[0][0]) || x[1] - y[1]).map(x => x[0]);
+}
+const topLevelButtons = () => movableButtons().filter(b => !parentOf(b[0]));
+const kidsOf = parent => movableButtons().filter(b => parentOf(b[0]) === parent);
+const btnOn = k => k.startsWith('kind:') ? kindOn(k.slice(5)) : setting(k);
+// a button inside another one can still get its own copy on the top bar (off unless switched on)
+const alsoOn = k => db.settings['also:' + k] === true;
+function paintToggles() {
+  paintGone();
+  $('toggles').innerHTML = FIXED_TOGGLES.map(([k, l]) => `<label>${esc(l)}<input type="checkbox" data-set="${esc(k)}" ${setting(k) ? 'checked' : ''}></label>`).join('');
+  const row = ([k, e, l], kid) => `<li class="drag${kid ? ' kid' : ''}" data-key="${esc(k)}">
+    <span class="grip" aria-hidden="true">≡</span>${kid
+      ? `<label><span>${esc(e + ' ' + l)}${alsoOn(k) ? '<small class="also">Also on the top bar</small>' : ''}</span><input type="checkbox" data-set="also:${esc(k)}" ${alsoOn(k) ? 'checked' : ''}></label>`
+      : `<label>${esc(e + ' ' + l)}<input type="checkbox" data-set="${esc(k)}" ${btnOn(k) ? 'checked' : ''}></label>`}
+    ${k.startsWith('log:') || k.startsWith('kind:log-') || k === 'oysters' ? `<button type="button" class="edit" data-edit="${esc(k === 'oysters' ? OY : k.replace(/^(log|kind):/, ''))}">Edit</button>` : ''}</li>`;
+  $('btnOrder').innerHTML = topLevelButtons().map(b => row(b) + kidsOf(b[0]).map(c => row(c, true)).join('')).join('');
+}
+for (const t of ['toggles', 'btnOrder']) $(t).onchange = e => { const k = e.target.dataset.set; if (!k) return; db.settings[k] = e.target.checked; save(); render(); if (k.startsWith('also:')) paintToggles() };
+// Hold a row (or grab ≡ right away) and drag it. Drop it on the middle of Top drinks or Oysters to put it inside;
+// drop it between rows to move it (between indented rows keeps it inside, between the others puts it on the top bar).
+{
+  const ul = $('btnOrder'); let drag = null, carried = [], timer = null, startY = 0, justDragged = false, into = null;
+  const rows = () => [...ul.children].filter(li => li !== drag && !carried.includes(li));
+  const groupEnd = li => { let x = li; while (x.nextElementSibling && (x.nextElementSibling === drag || x.nextElementSibling.classList.contains('kid'))) x = x.nextElementSibling; return x };
+  const begin = li => {
+    drag = li; li.classList.add('dragging'); navigator.vibrate?.(15);
+    // a parent carries its indented rows along
+    if (!li.classList.contains('kid')) for (let x = li.nextElementSibling; x?.classList.contains('kid'); x = x.nextElementSibling) carried.push(x);
+    carried.forEach(x => x.classList.add('carried'));
+  };
+  const mark = t => { into?.classList.remove('dropin'); into = t; into?.classList.add('dropin') };
+  ul.addEventListener('pointerdown', e => {
+    const li = e.target.closest('.drag'); if (!li || e.target.closest('.edit')) return;
+    startY = e.clientY;
+    if (e.target.closest('.grip')) begin(li); else timer = setTimeout(() => begin(li), 350);
+  });
+  ul.addEventListener('touchmove', e => { if (drag) e.preventDefault() }, { passive: false });
+  addEventListener('pointermove', e => {
+    if (timer && Math.abs(e.clientY - startY) > 8) { clearTimeout(timer); timer = null }
+    if (!drag) return;
+    const over = rows().find(li => (r => e.clientY > r.top && e.clientY < r.bottom)(li.getBoundingClientRect()));
+    if (!over) return mark(null);
+    const r = over.getBoundingClientRect(), y = (e.clientY - r.top) / r.height, k = drag.dataset.key;
+    const nestable = !over.classList.contains('kid') && PARENTS[over.dataset.key]?.(k) && !carried.length;
+    if (nestable && y > .3 && y < .7) return mark(over);
+    mark(null);
+    if (over.classList.contains('kid')) {
+      // between indented rows: stays inside that parent if it is allowed there
+      let parent = over; while (parent.classList.contains('kid')) parent = parent.previousElementSibling;
+      const ok = PARENTS[parent.dataset.key]?.(k) && !carried.length;
+      drag.classList.toggle('kid', !!ok);
+      ul.insertBefore(drag, ok ? (y < .5 ? over : over.nextSibling) : groupEnd(parent).nextSibling);
+    } else {
+      drag.classList.remove('kid');
+      ul.insertBefore(drag, y < .5 ? over : groupEnd(over).nextSibling);
+    }
+    carried.slice().reverse().forEach(x => ul.insertBefore(x, drag.nextSibling));
+  });
+  const end = () => {
+    clearTimeout(timer); timer = null; if (!drag) return;
+    if (into) { drag.classList.add('kid'); ul.insertBefore(drag, groupEnd(into).nextSibling) }
+    mark(null); carried.forEach(x => x.classList.remove('carried'));
+    drag.classList.remove('dragging'); drag = null; carried = []; justDragged = true; setTimeout(() => { justDragged = false }, 50);
+    // read the new order and nesting back from the rows
+    const parent = {}; let top = null;
+    for (const li of ul.children) { const k = li.dataset.key; if (li.classList.contains('kid')) parent[k] = top; else { parent[k] = null; top = k } }
+    for (const [k, p] of Object.entries(parent)) if (!p && parentOf(k)) db.settings[k] = true;   // taken out: show it on the top bar
+    db.settings.btnOrder = [...ul.children].map(li => li.dataset.key); db.settings.btnParent = parent;
+    if (topKinds.some(k => parent['kind:' + k] !== 'top')) topKinds = [];
+    save(); render(); paintToggles();
+  };
+  addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  ul.addEventListener('click', e => { if (justDragged) { e.preventDefault(); e.stopPropagation() } }, true);
+}
+$('btnOrder').onclick = e => {
+  const b = e.target.closest('[data-edit]'); if (!b) return; e.preventDefault();
+  const k = b.dataset.edit, o = oysterLog();
+  openLogEdit(db.drinks[k] || (k === OY ? { id: OY, region: LOGS, placeId: null, kind: 'log', emoji: o.emoji, name: o.name, ord: 0 } : null));
+};
+
+// shrink the title (down to 15px) when "Breakfast List" does not fit next to the buttons
+function fitTitle() {
+  const h = $('appName'); h.style.fontSize = '';
+  let s = parseFloat(getComputedStyle(h).fontSize);
+  while (h.scrollWidth > h.clientWidth && s >= 16) h.style.fontSize = (s -= 1) + 'px';
+}
+
+// Pick, the meal switch, Friends and ⋯ always sit in the top row. The other buttons join them,
+// in order, as long as everything still fits next to the title; the rest go to the row underneath.
+function paintHeadButtons() {
+  const top = $('pickBtn').closest('.top'), more = $('moreBtns');
+  document.querySelectorAll('[data-log], [data-kindbtn]').forEach(b => b.remove());
+  const make = (data, key, emoji, label, on) => {
+    const b = document.createElement('button');
+    b.className = 'iconbtn'; b.dataset[data] = key; b.setAttribute('aria-label', label); b.title = label;
+    b.textContent = emoji; b.hidden = !on;
+    return b;
+  };
+  $('pickBtn').hidden = !setting('pick'); $('friendsBtn').hidden = !setting('friends');
+  const oyl = oysterLog(); $('oysterBtn').textContent = oyl.emoji; $('oysterBtn').title = oyl.name; $('oysterBtn').setAttribute('aria-label', oyl.name);
+  $('topBtn').hidden = !setting('top'); $('foodBtn').hidden = !setting('food'); $('duetBtn').hidden = WEB || !setting('duet'); $('oysterBtn').hidden = parentOf('oysters') ? !alsoOn('oysters') : !setting('oysters');
+  $('listMapBtn').hidden = !setting('map');
+  // top-bar order: each top-level button, then copies of what is inside it that are switched on
+  const on = k => parentOf(k) ? alsoOn(k) : k.startsWith('kind:') ? kindOn(k.slice(5)) : setting(k);
+  const movable = topLevelButtons().flatMap(b => [b, ...kidsOf(b[0]).filter(c => alsoOn(c[0]))]).map(([k, e, l]) => k === 'top' ? $('topBtn') : k === 'food' ? $('foodBtn') : k === 'duet' ? $('duetBtn') : k === 'oysters' ? $('oysterBtn')
+    : k.startsWith('kind:') ? make('kindbtn', k.slice(5), e, l, on(k)) : make('log', k.slice(4), e, l, on(k)));
+  const shown = movable.filter(b => !b.hidden);
+  top.append($('pickBtn'), $('listMapBtn'), ...movable, $('mealBtn'), $('friendsBtn'), $('changesBtn'));
+  more.replaceChildren();
+  // move buttons down from the end until the row fits and the title still fits at its smallest size
+  // (button edges, not scrollWidth: some emoji glyphs spill a pixel or two outside their button)
+  const full = () => { fitTitle(); return $('changesBtn').getBoundingClientRect().right > top.getBoundingClientRect().right + 0.5 || $('appName').scrollWidth > $('appName').clientWidth };
+  top.classList.add('compact');
+  while (shown.length && full()) more.prepend(shown.pop());
+  top.classList.toggle('compact', top.querySelectorAll('.iconbtn:not([hidden])').length >= 5);
+  fitTitle();
+}
+addEventListener('resize', paintHeadButtons);
+$('mealBtn').onclick = () => {
+  view.meal = nextMeal()[0]; view.loc = ''; view.tags = []; view.q = ''; $('q').value = '';
+  saveView(); render(); scrollTo(0, 0);
+};
+$('moreBtns').onclick = $('pickBtn').closest('.top').onclick = e => {
+  const b = e.target.closest('[data-log]'); if (b) openLog(allLogs().find(l => l.id === b.dataset.log));
+  const k = e.target.closest('[data-kindbtn]'); if (k) openLog(kindLog(k.dataset.kindbtn));
+};
+
+// ---------- delicacy logs added in Sync & settings (definition = a drinks row in region "logs") ----------
+const LOGS = 'logs';
+const LOG_EMOJIS = ['🍣', '🦀', '🦞', '🦐', '🐟', '🦑', '🍖', '🥩', '🧀', '🍜', '🥟', '🌮', '🍕', '🍔', '🌭', '🍩', '🍰', '🍫', '🍦', '🥐', '🍄', '🫒', '☕', '🍵'];
+const customLogs = () => Object.values(db.drinks).filter(d => d.region === LOGS && d.id !== OY && d.type !== 'drink' && !d.deleted && !isPend('d:' + d.id))
+  .sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0)).map(d => ({ id: d.id, kind: d.id, emoji: d.emoji, name: d.name, groups: [] }));
+let logEditing = null, logDraftEmoji = '', logType = 'food';
+function paintLogEmojis() { $('logEmojis').innerHTML = LOG_EMOJIS.map(e => `<button type="button" data-e="${e}" aria-pressed="${logDraftEmoji === e}">${e}</button>`).join('') }
+function paintLogType() {
+  for (const b of $('logType').children) b.setAttribute('aria-selected', b.dataset.type === logType);
+  $('logTypeHint').textContent = logType === 'drink'
+    ? 'Works like Wine or Whiskey: it sits inside 🥇🍺 Top drinks, you can log it at places, and it has Tried and To Try.'
+    : 'Works like Oysters or Sushi: it sits inside 🥇🍽️ Top foods, with Tried and To Try.';
+  $('logLogDrinks').hidden = logType !== 'drink';
+}
+function openLogEdit(d) {
+  logEditing = d || null; logDraftEmoji = d?.emoji || ''; logType = d?.type === 'drink' ? 'drink' : 'food';
+  $('logTitle').textContent = d ? (d.id === OY ? 'Edit' : 'Edit delicacy') : 'Add a delicacy';
+  $('logEmoji').value = logDraftEmoji; $('logName').value = d?.name || '';
+  $('logDel').hidden = !d || d.id === OY;   // Oysters can be switched off, not deleted
+  $('logType').hidden = d?.id === OY;       // Oysters stays a food
+  paintLogEmojis(); paintLogType(); $('logDlg').showModal();
+}
+$('logType').onclick = e => { const b = e.target.closest('[data-type]'); if (b) { logType = b.dataset.type; paintLogType() } };
+$('logNew').onclick = () => openLogEdit(null);
+$('logEmojis').onclick = e => { const b = e.target.closest('[data-e]'); if (b) { logDraftEmoji = b.dataset.e; $('logEmoji').value = logDraftEmoji; paintLogEmojis() } };
+$('logEmoji').oninput = () => { logDraftEmoji = $('logEmoji').value.trim(); paintLogEmojis() };
+$('logCancel').onclick = () => $('logDlg').close();
+$('logDel').onclick = () => {
+  const d = logEditing; $('logDlg').close();
+  deleteWithUndo(`Deleted ${d.name}`, ['d:' + d.id], () => put('drinks', { ...d, deleted: true, updatedAt: Date.now() }));
+  paintToggles();
+};
+// Switching a delicacy between food and drink moves what you logged with it:
+// food entries live under the log's own region; drinks live at their place (or under "bottles" when not at a place)
+function moveEntries(d, toDrink, now) {
+  for (const e of Object.values(db.drinks).filter(x => !x.deleted && x.kind === d.id && x.region !== LOGS)) {
+    if (toDrink && e.region === d.id) put('drinks', { ...e, region: e.placeId ? e.placeRegion : BOTTLES, origin: e.origin || e.coast || null,
+      list: e.list === 'try' ? 'try' : e.placeId ? undefined : 'bottle', updatedAt: now });
+    if (!toDrink && e.region !== d.id) put('drinks', { ...e, region: d.id, placeRegion: e.placeId ? e.region : null,
+      list: e.list === 'try' ? 'try' : e.rating != null ? 'tried' : 'try', updatedAt: now });
+  }
+}
+$('logForm').onsubmit = e => {
+  e.preventDefault();
+  const emoji = $('logEmoji').value.trim(), name = $('logName').value.trim();
+  if (!emoji) return $('logEmoji').focus();
+  if (!name) return $('logName').focus();
+  const now = Date.now(), type = logEditing?.id === OY ? undefined : logType;
+  if (logEditing) {
+    const was = logEditing.type === 'drink' ? 'drink' : 'food';
+    if (type && type !== was) moveEntries(logEditing, type === 'drink', now);
+    put('drinks', { ...logEditing, emoji, name, type, updatedAt: now });
+  } else {
+    const base = 'log-' + slug(name); let id = base, k = 2;
+    while (db.drinks[id]) id = `${base}-${k++}`;
+    put('drinks', { id, region: LOGS, placeId: null, kind: 'log', type, emoji, name, ord: now, updatedAt: now });
+  }
+  $('logDlg').close(); paintToggles(); render(); if ($('oystersDlg').open) paintOysters();
+};
+
+// ---------- oysters and other delicacy logs (app-wide, not tied to one list) ----------
+const OY = 'oysters';
+// Oysters is built in, but its emoji and name can be changed like any delicacy (saved as the logs row with id "oysters")
+const oysterLog = () => { const o = db.drinks[OY]; return { id: OY, kind: 'oyster', emoji: o?.emoji || '🦪', name: o?.name || 'Oysters', groups: ['West', 'East'] } };
+const allLogs = () => [oysterLog(), ...customLogs()];
+// Wine, Sake, Whiskey, Beer, Cocktails: the same Tried / To Try view, over every drink of that kind
+// (drinks at your places + bottles). A drink is on To Try when its list is "try"; rating it moves it to Tried.
+const kindBtns = () => KIND_BTNS.concat(drinkLogs().map(d => [d.id, d.emoji, d.name]));
+const kindLog = k => { const [, e, n] = kindBtns().find(x => x[0] === k); return { id: 'kind:' + k, drinkKind: k, emoji: e, name: n } };
+const isKindLog = () => !!log.drinkKind;
+let log = { id: OY, kind: 'oyster', emoji: '🦪', name: 'Oysters', groups: ['West', 'East'] }, oyTab = 'tried', oyCoast = '', oyEditing = null, odraft = null, oyPlace = null;
+const isOy = () => log.id === OY;
+// 🥇🍽️ Top foods: every food you logged (Oysters + food delicacies), ranked together; the emoji inside it filter
+const FOODS = { id: 'foods', foods: true, emoji: '🥇🍽️', name: 'Top foods' };
+const isFoods = () => !!log.foods;
+let foodKinds = [], foodsBack = false;
+const logOfEntry = o => allLogs().find(l => l.id === o.region && l.kind === o.kind);
+const oneFood = () => foodKinds.length === 1 ? allLogs().find(l => l.id === foodKinds[0]) : null;
+const foodsInside = () => kidsOf('food').map(([k]) => k === 'oysters' ? oysterLog() : allLogs().find(l => 'log:' + l.id === k)).filter(Boolean);
+const oyWords = () => isOy() && log.name === 'Oysters';   // oyster wording until Oysters is renamed
+const ownDrink = d => !d.placeId || (db.places[d.region + '/' + d.placeId] && !db.places[d.region + '/' + d.placeId].deleted && !curRegionOf(db.places[d.region + '/' + d.placeId])?.friend);
+const logEntries = (l = log) => l.foods ? allLogs().filter(f => !foodKinds.length || foodKinds.includes(f.id)).flatMap(f => logEntries(f)) : Object.values(db.drinks).filter(d => !d.deleted && !isPend('d:' + d.id)
+  && (l.drinkKind ? d.kind === l.drinkKind && (d.region === BOTTLES || d.placeId) && ownDrink(d) : d.region === l.id && d.kind === l.kind));
+const entryTab = o => o.drinkKind || o.region === BOTTLES || o.placeId && o.kind !== 'oyster' ? (o.list === 'try' ? 'try' : 'tried') : (o.list || (o.rating != null ? 'tried' : 'try'));
+// drinks group by the last part of "From" ("Margaux, Bordeaux, France" -> France); oysters and delicacies by region
+const lastPart = s => (s || '').split(',').pop().trim() || null;
+const groupOf = o => isKindLog() ? lastPart(o.origin) : o.coast;
+const groupKind = () => isKindLog() ? (log.drinkKind === 'spirit' ? 'whiskey' : 'drinks:' + log.drinkKind) : isFoods() ? oneFood()?.id : log.id;
+const oysters = () => logEntries(oysterLog());
+const oystersAt = p => oysters().filter(o => o.placeId === p.id && o.placeRegion === p.region);
+const regionText = c => c === 'West' || c === 'East' ? c + ' coast' : c;
+const logGroups = () => groupValues(groupKind(), (isFoods() ? oneFood()?.groups : log.groups) || [], logEntries().map(groupOf));
+function oysterRow(o) {
+  const meta = [o.origin, regionText(o.coast), o.where].filter(Boolean).join(' · ');
+  return `<li><button class="card" data-oyster="${esc(o.id)}">
+    ${o.rating != null ? `<div class="tile" style="background:${scoreColor(o.rating)}"><b>${fmt(o.rating)}</b></div>` : `<div class="tile none"><b>?</b></div>`}
+    <div class="info"><div class="name">${isFoods() ? esc(logOfEntry(o)?.emoji || '') + ' ' : ''}${esc(o.name)}${db.out.drinks[o.id] ? '<span class="edited">unsynced</span>' : ''}</div>
+      ${meta ? `<div class="meta">${esc(meta)}</div>` : ''}${o.notes ? `<div class="note">${esc(o.notes)}</div>` : ''}</div>
+    ${photoSrc(o) ? `<img class="thumb" src="${esc(photoSrc(o))}" alt="" loading="lazy">` : ''}</button></li>`;
+}
+function paintOysters() {
+  if (!isOy() && !isKindLog() && !isFoods() && !customLogs().some(l => l.id === log.id)) return $('oystersDlg').close();   // its log was deleted
+  if (isOy()) log = oysterLog();
+  $('oyEyebrow').textContent = oyPlace ? `${log.name} at` : 'Your ' + log.name.toLowerCase();
+  $('oyHead').textContent = oyPlace ? oyPlace.name : `${log.emoji} ${log.name}`;
+  $('oyAdd').textContent = oyWords() ? '＋ Add oyster' : '＋ Add';
+  if (oyPlace) {
+    $('oyTabs').hidden = $('oyCoast').hidden = $('oyKids').hidden = true;
+    const list = oystersAt(oyPlace).sort((a, b) => (b.rating ?? -1) - (a.rating ?? -1));
+    $('oyList').innerHTML = list.length ? list.map(oysterRow).join('') : '<li class="empty" style="padding:24px 8px">No oysters logged here yet. Add the first one.</li>';
+    return;
+  }
+  $('oyTabs').hidden = $('oyCoast').hidden = false;
+  // delicacies placed inside Oysters (settings) show as a row of emoji to switch between them
+  const fam = [oysterLog(), ...kidsOf('oysters').map(b => allLogs().find(l => l.id === b[0].slice(4))).filter(Boolean)];
+  $('oyKids').hidden = fam.length < 2 || !fam.some(l => l.id === log.id);
+  $('oyKids').innerHTML = fam.map(l => `<button type="button" data-log="${esc(l.id)}" aria-pressed="${l.id === log.id}" title="${esc(l.name)}">${l.emoji}</button>`).join('');
+  if (isFoods()) {
+    const inside = foodsInside();
+    $('oyKids').hidden = !inside.length;
+    $('oyKids').innerHTML = inside.map(l => `<button type="button" data-fk="${esc(l.id)}" aria-pressed="${foodKinds.includes(l.id)}" title="${esc(l.name)}">${l.emoji}</button>`).join('');
+    $('oyCoast').hidden = !oneFood();
+  }
+  const all = logEntries(), inTab = all.filter(o => entryTab(o) === oyTab);
+  $('oyNTried').textContent = all.filter(o => entryTab(o) === 'tried').length;
+  $('oyNTry').textContent = all.length - +$('oyNTried').textContent;
+  $('oyTabTried').setAttribute('aria-selected', oyTab === 'tried'); $('oyTabTry').setAttribute('aria-selected', oyTab === 'try');
+  $('oyCoast').innerHTML = groupChips(groupKind(), logGroups(), oyCoast, 'All');
+  const list = inTab.filter(o => !oyCoast || groupOf(o) === oyCoast)
+    .sort((a, b) => oyTab === 'tried' ? (b.rating ?? -1) - (a.rating ?? -1) || (a.ord ?? 0) - (b.ord ?? 0) : (a.ord ?? 0) - (b.ord ?? 0));
+  const what = oyWords() ? 'oyster' : isFoods() ? 'food' : log.name.toLowerCase();
+  $('oyList').innerHTML = list.length ? list.map(o => isKindLog() ? drinkRow(o, true) : oysterRow(o)).join('') : `<li class="empty" style="padding:24px 8px">${oyTab === 'tried' ? 'Nothing here yet.' : `Nothing on your ${esc(what)} To Try list.`}</li>`;
+}
+function openLog(l, p = null) {
+  if (l.id !== log.id) { oyCoast = ''; oyTab = 'tried' }
+  log = l; oyPlace = p; paintOysters(); if (!$('oystersDlg').open) $('oystersDlg').showModal();
+}
+const openOysters = p => openLog(oysterLog(), p || null);
+// open what a settings button stands for (used for buttons placed inside another one)
+const openButton = k => k === 'oysters' ? openOysters(null) : k.startsWith('log:') ? openLog(allLogs().find(l => l.id === k.slice(4))) : null;
+$('oysterBtn').onclick = () => openOysters(null);
+$('oyTabTried').onclick = () => { oyTab = 'tried'; paintOysters() };
+$('oyKids').onclick = e => {
+  const f = e.target.closest('[data-fk]');
+  if (f) { const k = f.dataset.fk; foodKinds = foodKinds.includes(k) ? foodKinds.filter(x => x !== k) : [...foodKinds, k]; oyCoast = ''; return paintOysters() }
+  const b = e.target.closest('[data-log]'); if (b) openLog(allLogs().find(l => l.id === b.dataset.log));
+};
+$('foodBtn').onclick = () => openLog(FOODS);
+// ✨ opens the Claude Duet app (Anthropic, Android package com.anthropic.aibo); without it, Claude Duet on the web
+$('duetBtn').onclick = async () => {
+  const L = window.Capacitor?.Plugins?.AppLauncher;
+  try { if (L && (await L.canOpenUrl({ url: DUET_APP })).value) return await L.openUrl({ url: DUET_APP }) } catch {}
+  openExternal('https://claude.ai/duet');
+};
+const DUET_APP = 'com.anthropic.aibo';
+// a food opened from Top foods is edited in its own log, then Top foods comes back
+$('oysterDlg').addEventListener('close', () => { if (foodsBack) { foodsBack = false; log = FOODS; paintOysters() } });
+$('oyTabTry').onclick = () => { oyTab = 'try'; paintOysters() };
+$('oyCoast').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.add != null) return addGroup(groupKind(), name => { oyCoast = name; paintOysters() });
+  oyCoast = b.dataset.c; paintOysters();
+};
+$('oyList').onclick = e => {
+  const c = e.target.closest('[data-oyster]');
+  if (c) { const o = db.drinks[c.dataset.oyster]; if (isFoods()) { foodsBack = true; log = logOfEntry(o) } return openOyster(o) }
+  const d = e.target.closest('[data-drink]'); if (d) { drinkPlace = null; openDrink(db.drinks[d.dataset.drink]) }
+};
+$('oyClose').onclick = () => $('oystersDlg').close();
+$('oyAdd').onclick = () => {
+  if (isFoods()) {
+    const inside = foodsInside(), f = oneFood() || (inside.length === 1 ? inside[0] : null);
+    if (!f) return alert('First tap the food to add to (its emoji above), then ＋ Add.');
+    foodsBack = true; log = f; return openOyster(null);
+  }
+  if (!isKindLog()) return openOyster(null);
+  drinkPlace = null; topKinds = [log.drinkKind]; bottleGroup = oyCoast; drinkNewList = oyTab === 'try' ? 'try' : 'bottle'; openDrink(null);
+};
+const paintO = () => paintTile($('oTile'), $('oVal'), odraft.rating);
+const paintOCoast = () => { $('oCoast').innerHTML = groupChips(groupKind(), logGroups(), odraft.coast) };
+function openOyster(o) {
+  oyEditing = o || null;
+  odraft = o ? { ...o } : { rating: oyPlace || oyTab === 'tried' ? 5 : null, coast: oyCoast || null, date: today(), where: oyPlace?.name };
+  $('oyTitle').textContent = o ? 'Edit' + (oyWords() ? ' oyster' : '') : oyWords() ? 'Add an oyster' : `Add to ${log.emoji} ${log.name}`;
+  $('oNameLbl').textContent = oyWords() ? 'Oyster' : 'Name';
+  $('oName').placeholder = oyWords() ? 'e.g. Kumamoto' : `Which ${log.name.toLowerCase()}?`;
+  $('oNotes').placeholder = oyWords() ? 'Briny, creamy, sweet finish…' : 'What was it like?';
+  for (const [id, f] of [['oName', 'name'], ['oOrigin', 'origin'], ['oWhere', 'where'], ['oNotes', 'notes'], ['oDate', 'date']]) $(id).value = odraft[f] || '';
+  $('oOriginList').innerHTML = [...new Set(logEntries().map(x => x.origin).filter(Boolean))].sort().map(v => `<option value="${esc(v)}">`).join('');
+  $('oWhereList').innerHTML = [...new Set(Object.values(db.places).filter(p => !p.deleted && !curRegionOf(p)?.friend).map(p => p.name))].sort().map(v => `<option value="${esc(v)}">`).join('');
+  $('oDel').hidden = !o;
+  paintOCoast(); paintO(); paintPhoto('o');
+  $('oysterDlg').showModal();
+}
+const curRegionOf = p => allRegions().find(r => r.id === p.region);
+$('oCoast').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.add != null) return addGroup(groupKind(), name => { odraft.coast = name; paintOCoast() });
+  odraft.coast = odraft.coast === b.dataset.c ? null : b.dataset.c; paintOCoast();
+};
+wireRating($('oVal'), $('oTile'), () => odraft.rating, r => { odraft.rating = r });
+$('oMinus').onclick = () => { odraft.rating = clampStep(odraft.rating, -0.25); paintO() };
+$('oPlus').onclick = () => { odraft.rating = clampStep(odraft.rating, 0.25); paintO() };
+$('oUnrate').onclick = () => { odraft.rating = null; paintO() };
+$('oCancel').onclick = () => $('oysterDlg').close();
+$('oDel').onclick = () => {
+  const o = oyEditing; $('oysterDlg').close();
+  deleteWithUndo(`Deleted ${o.name}`, ['d:' + o.id], () => put('drinks', { ...o, deleted: true, updatedAt: Date.now() }));
+};
+$('oyForm').onsubmit = e => {
+  e.preventDefault();
+  const v = id => $(id).value.trim() || null;
+  const rec = { name: v('oName'), origin: v('oOrigin'), coast: odraft.coast || null, rating: odraft.rating, where: v('oWhere'), notes: v('oNotes'), date: v('oDate'), photo: odraft.photo || null };
+  if (!rec.name) return $('oName').focus();
+  rec.list = rec.rating != null ? 'tried' : 'try';
+  const now = Date.now();
+  if (oyEditing) put('drinks', { ...oyEditing, ...rec, updatedAt: now });
+  else put('drinks', { id: 'o-' + now.toString(36) + Math.random().toString(36).slice(2, 6), region: log.id, placeId: oyPlace?.id ?? null, placeRegion: oyPlace?.region ?? null, kind: log.kind, ord: now, ...rec, updatedAt: now });
+  $('oysterDlg').close(); if (!oyPlace) oyTab = rec.list; paintOysters();
+};
+
+$('gCancel').onclick = () => $('groupDlg').close();
+$('gEmojis').onclick = e => { const b = e.target.closest('[data-e]'); if (b) { groupDraftEmoji = b.dataset.e; $('gEmoji').value = groupDraftEmoji; paintGroupEmojis() } };
+$('gEmoji').oninput = () => { groupDraftEmoji = $('gEmoji').value.trim(); paintGroupEmojis() };
+$('groupForm').onsubmit = e => {
+  e.preventDefault();
+  const name = $('gName').value.trim(); if (!name) return $('gName').focus();
+  $('groupDlg').close(); groupDone?.(name, $('gEmoji').value.trim());
+};
+
+// ---------- friends' lists (imported from CSV, read-only) ----------
+function paintFriends() {
+  const fl = friendLists().filter(r => !isPend('r:' + r.id));
+  $('friendsList').innerHTML = fl.length ? fl.map(r => `<li class="row" style="align-items:center;flex-wrap:nowrap">
+      <button class="card" data-friend="${esc(r.id)}" style="flex:1;min-width:0"><div class="info"><div class="name">${esc(r.name)}</div>
+        <div class="meta">${places(r.id).length} places${r.importedAt ? ' · imported ' + new Date(r.importedAt).toLocaleDateString([], { month: 'short', day: 'numeric' }) : ''}</div></div></button>
+      <button type="button" class="btn danger" data-unfriend="${esc(r.id)}">Delete</button></li>`).join('')
+    : '<li class="empty" style="padding:20px 8px">No friends\' lists yet.</li>';
+}
+$('friendsBtn').onclick = () => { $('friendsMsg').textContent = ''; paintFriends(); $('friendsDlg').showModal() };
+$('friendsClose').onclick = () => $('friendsDlg').close();
+$('friendsList').onclick = e => {
+  const v = e.target.closest('[data-friend]');
+  if (v) { $('friendsDlg').close(); return switchRegion(v.dataset.friend) }
+  const d = e.target.closest('[data-unfriend]'); if (!d) return;
+  const r = regionRec(d.dataset.unfriend), ps = places(r.id);
+  deleteWithUndo(`Deleted ${r.name}'s list`, ['r:' + r.id, ...ps.map(pkey)], () => {
+    const now = Date.now();
+    putMany('places', ps.map(p => ({ ...p, deleted: true, updatedAt: now })));
+    put('regions', { ...r, deleted: true, updatedAt: now });
+  });
+};
+$('friendBack').onclick = () => switchRegion(view.home || BUILTIN[0][0]);
+
+function parseCsv(text) {
+  const rows = []; let row = [], cell = '', q = false;
+  text = text.replace(/^\ufeff/, '');
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++ } else q = false } else cell += c }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(cell); cell = '' }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = '' }
+    else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row) }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+function csvToPlaces(text) {
+  const rows = parseCsv(text); if (rows.length < 2) return [];
+  const head = rows[0].map(x => x.trim().toLowerCase());
+  const col = (...names) => head.findIndex(x => names.includes(x));
+  let iName = col('restaurant', 'name', 'place', 'restaurant name', 'bar'); if (iName < 0) iName = 0;
+  const iRating = col('rating', 'score', 'stars'), iArea = col('area', 'location', 'loc', 'city', 'neighborhood'),
+    iNotes = col('notes', 'note', 'comments'), iIcons = col('icons', 'tags'), iList = col('list', 'status'),
+    iSource = col('recommended by', 'source', 'via');
+  const get = (r, i) => i >= 0 ? (r[i] || '').trim() || null : null;
+  return rows.slice(1).map((r, n) => {
+    const name = get(r, iName); if (!name) return null;
+    const rating = typedRating(get(r, iRating) ?? '');
+    const listTxt = (get(r, iList) || '').toLowerCase();
+    const list = listTxt.includes('try') || rating == null ? 'try' : 'ranked';
+    return { name, rating: list === 'ranked' ? rating : null, loc: get(r, iArea), icons: normIcons(get(r, iIcons)) || null, notes: get(r, iNotes), source: get(r, iSource), list, ord: n };
+  }).filter(Boolean);
+}
+let csvPending = null;
+$('csvBtn').onclick = () => { $('csvFile').value = ''; $('csvFile').click() };
+$('csvFile').onchange = async () => {
+  const f = $('csvFile').files[0]; if (!f) return;
+  const rows = csvToPlaces(await f.text());
+  if (!rows.length) { $('friendsMsg').textContent = "That file didn't have any places in it. Use a CSV with a Restaurant or Name column."; return }
+  csvPending = rows;
+  $('friendNameInfo').textContent = `${rows.length} places found (${rows.filter(r => r.list === 'ranked').length} ranked, ${rows.filter(r => r.list === 'try').length} to try).`;
+  $('fnName').value = f.name.replace(/\.csv$/i, '').replace(/\s*-?\s*(Breakfast|Lunch|Dinner) List$/i, '').trim();
+  $('friendNameDlg').showModal();
+};
+$('fnCancel').onclick = () => { csvPending = null; $('friendNameDlg').close() };
+$('friendNameForm').onsubmit = e => {
+  e.preventDefault();
+  const name = $('fnName').value.trim(); if (!name || !csvPending) return;
+  const now = Date.now(), id = 'f-' + slug(name) + '-' + now.toString(36), used = new Set();
+  const recs = csvPending.map(r => {
+    const base = slug(r.name); let pid = base, k = 2; while (used.has(pid)) pid = `${base}-${k++}`; used.add(pid);
+    return { id: pid, region: id, ...r, updatedAt: now };
+  });
+  put('regions', { id, name, friend: true, importedAt: now, updatedAt: now });
+  putMany('places', recs);
+  csvPending = null; $('friendNameDlg').close(); $('friendsDlg').close();
+  switchRegion(id);
+};
+
+let fpPlace = null;
+function openFriendPlace(p) {
+  fpPlace = p;
+  $('fpFrom').textContent = regionName(p.region); $('fpName').textContent = p.name;
+  $('fpTile').className = 'tile' + (p.rating == null ? ' none' : ''); $('fpTile').style.background = p.rating == null ? '' : scoreColor(p.rating);
+  $('fpVal').textContent = p.rating == null ? '?' : fmt(p.rating);
+  $('fpMeta').textContent = [normIcons(p.icons), p.loc, sourceText(p.source)].filter(Boolean).join(' · ') || 'Area not set';
+  $('fpNotes').textContent = p.notes || '';
+  $('fpMsg').textContent = '';
+  const home = view.home || BUILTIN[0][0], have = places(home).find(x => x.name.toLowerCase() === p.name.toLowerCase());
+  $('fpAdd').disabled = !!have; $('fpAdd').textContent = have ? `Already on ${regionName(home)}` : `＋ Add to my To Try`;
+  $('friendPlaceDlg').showModal();
+}
+$('fpClose').onclick = () => $('friendPlaceDlg').close();
+$('fpAdd').onclick = () => {
+  const home = view.home || BUILTIN[0][0], p = fpPlace, now = Date.now();
+  const base = slug(p.name); let id = base, k = 2; while (db.places[R(home) + '/' + id]) id = `${base}-${k++}`;
+  put('places', { id, region: R(home), list: 'try', name: p.name, loc: p.loc || null, icons: p.icons || null, notes: p.notes || null, source: regionName(p.region), ord: now, updatedAt: now });
+  $('fpAdd').disabled = true; $('fpAdd').textContent = 'Added ✓';
+  $('fpMsg').textContent = `Added to the To Try list in ${regionName(home)}, marked "via ${regionName(p.region)}".`;
+};
+
+// ---------- photos (kept on this phone; bundled ones ship with the app) ----------
+let photoBase = null;
+// one photo field per form: p = id prefix ('d' drink form, 'o' oyster / delicacy form), get = that form's draft
+function paintPhoto(p = 'd') {
+  const src = photoSrc(p === 'd' ? ddraft : odraft);
+  $(p + 'Photo').hidden = !src; if (src) $(p + 'Photo').src = src;
+  $(p + 'PhotoBtn').textContent = src ? '📷 Change' : '📷 Add photo';
+  $(p + 'PhotoDel').hidden = !src;
+}
+async function shrink(dataUrl, max = 1400) {
+  const img = new Image(); img.src = dataUrl; await img.decode();
+  const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.75);
+}
+async function storePhoto(dataUrl) {
+  const name = 'p-' + Date.now().toString(36) + '.jpg';
+  if (FS) await FS.writeFile({ path: 'photos/' + name, directory: 'DATA', data: dataUrl.split(',')[1], recursive: true });
+  else if (WEB) { await kvPut([['photo:' + name, dataUrl]]); webPhotos[name] = dataUrl }
+  else { db.localPhotos ??= {}; db.localPhotos[name] = dataUrl; save() }
+  return 'local:' + name;
+}
+for (const p of ['d', 'o']) {
+  const draftOf = () => p === 'd' ? ddraft : odraft;
+  $(p + 'PhotoBtn').onclick = async () => {
+    const Cam = window.Capacitor?.Plugins?.Camera;
+    if (!Cam) { $(p + 'PhotoFile').value = ''; return $(p + 'PhotoFile').click() }
+    try {
+      const shot = await Cam.getPhoto({ resultType: 'dataUrl', source: 'PROMPT', quality: 75, width: 1400, correctOrientation: true,
+        promptLabelHeader: 'Photo', promptLabelPhoto: 'Choose from photos', promptLabelPicture: 'Take a photo' });
+      draftOf().photo = await storePhoto(shot.dataUrl); paintPhoto(p);
+    } catch (e) { if (!/cancel/i.test(e?.message || '')) alert('Could not add the photo: ' + (e?.message || e)) }
+  };
+  $(p + 'PhotoFile').onchange = async () => {
+    const f = $(p + 'PhotoFile').files[0]; if (!f) return;
+    const url = await new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f) });
+    try { draftOf().photo = await storePhoto(await shrink(url)); paintPhoto(p) }
+    catch (e) { alert('Could not add the photo: ' + (e?.message || e)) }
+  };
+  $(p + 'PhotoDel').onclick = () => { draftOf().photo = null; paintPhoto(p) };
+  $(p + 'Photo').onclick = () => showPhoto($(p + 'Photo').src);
+}
+const showPhoto = src => { $('photoBig').src = src; $('photoDlg').showModal() };
+$('photoClose').onclick = () => $('photoDlg').close();
+for (const l of ['drinksList', 'oyList']) $(l).addEventListener('click', e => {
+  const t = e.target.closest('.thumb'); if (!t) return;
+  e.stopImmediatePropagation(); showPhoto(t.src);
+}, true);
+
+// ---------- pick for me ----------
+let spinTimer;
+function pick() {
+  const onTry = view.tab === 'try';
+  const src = (onTry ? filtered('try') : filtered('ranked')).filter(x => !normIcons(x.icons).includes('💀'));
+  const who = isFriendView() ? regionName(view.region) + "'s" : 'your';
+  $('pickFrom').textContent = view.loc || view.tags.length || view.q ? 'From your filtered list' : onTry ? `Something new from ${who} To Try list` : `From all ${who} ranked places`;
+  if (!src.length) { $('pickName').textContent = 'Nothing to pick from'; $('pickMeta').textContent = 'Clear the filters and try again.'; $('pickTile').hidden = true; return }
+  // higher ratings come up more often
+  const w = src.map(x => onTry ? 1 : Math.pow(Math.max(x.rating ?? 5, 0.25), 2.5)), tot = w.reduce((a, b) => a + b, 0);
+  let r = Math.random() * tot, choice = src[0];
+  for (let i = 0; i < src.length; i++) { r -= w[i]; if (r <= 0) { choice = src[i]; break } }
+  const show = x => {
+    $('pickName').textContent = x.name;
+    $('pickMeta').textContent = [x.loc, normIcons(x.icons)].filter(Boolean).join(' · ');
+    $('pickTile').hidden = x.rating == null;
+    if (x.rating != null) { $('pickTile').style.background = scoreColor(x.rating); $('pickVal').textContent = fmt(x.rating) }
+  };
+  clearInterval(spinTimer);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return show(choice);
+  let n = 0;
+  spinTimer = setInterval(() => {
+    if (++n > 14) { clearInterval(spinTimer); return show(choice) }
+    show(src[Math.floor(Math.random() * src.length)]);
+  }, 45 + n * 6);
+}
+$('pickBtn').onclick = () => { $('pickDlg').showModal(); pick() };
+$('pickAgain').onclick = pick;
+$('pickClose').onclick = () => $('pickDlg').close();
+
+// ---------- sync ----------
+let syncing = false, syncTimer, ready = false;
+const syncSoon = () => { clearTimeout(syncTimer); syncTimer = setTimeout(sync, 800) };
+async function api(method, path, body) {
+  const r = await fetch(CONFIG.baseUrl + path, { method, headers: { Authorization: 'Bearer ' + CONFIG.token, 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) });
+  if (!r.ok) throw new Error(`${r.status} ${await r.text().catch(() => '')}`.trim());
+  return r.json();
+}
+async function sync() {
+  if (!ready || syncing || !CONFIG.baseUrl || !navigator.onLine) return;
+  syncing = true; paintSync();
+  try {
+    const out = Object.fromEntries(KINDS_SYNC.map(k => [k, Object.values(db.out[k])]));
+    if (KINDS_SYNC.some(k => out[k].length)) {
+      await api('POST', '/v1/push', out);
+      for (const k of KINDS_SYNC) for (const x of out[k]) {
+        const key = keyOf(k, x);
+        if (db.out[k][key]?.updatedAt === x.updatedAt) delete db.out[k][key];
+      }
+    }
+    const got = await api('GET', '/v1/pull?since=' + db.seq);
+    for (const k of KINDS_SYNC) for (const x of got[k] || []) {
+      const key = keyOf(k, x), cur = db[k][key];
+      if (db.out[k][key]) continue;
+      if (!cur || x.updatedAt >= cur.updatedAt) db[k][key] = x;
+    }
+    db.seq = got.seq; db.lastSync = Date.now(); db.syncErr = null;
+  } catch (e) { db.syncErr = navigator.onLine ? String(e.message || e) : null }
+  finally { syncing = false; save(); render(); paintSync(); if ($('drinksDlg').open) paintDrinks() }
+}
+function changeLines() {
+  const lines = Object.values(db.out.places).map(p => `${p.deleted ? 'Deleted' : 'Saved'} ${p.name}${p.rating != null && !p.deleted ? ' — ' + fmt(p.rating) : ''}`);
+  return lines.concat(Object.values(db.out.drinks).map(d => `${d.deleted ? 'Deleted drink' : 'Drink'} ${d.name}`),
+    Object.values(db.out.regions).map(r => `${r.deleted ? 'Deleted list' : 'List'} ${r.name}`));
+}
+function paintSync() {
+  if (!$('chgDlg').open) return;
+  const n = changeLines().length, t = db.lastSync ? new Date(db.lastSync).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never';
+  $('syncStatus').innerHTML = syncing ? '<b>Syncing…</b>'
+    : WEB ? '<b>Everything is saved on this phone only.</b> Nobody else can see it. Deleting the app or clearing browser data erases your lists, so make a backup now and then.'
+    : !CONFIG.baseUrl ? '<b>Sync is not set up in this build.</b> Changes stay on this phone.'
+    : n ? `<b>${n} change${n > 1 ? 's' : ''} waiting to sync.</b> ${navigator.onLine ? (db.syncErr ? 'Last try failed: ' + esc(db.syncErr) : '') : 'You are offline; they send when you are back online.'}`
+    : `<b>Everything is synced.</b> Last sync ${t}. Your spreadsheets update from the cloud when your PC is on and the E: drive is connected.`;
+  $('chgList').innerHTML = changeLines().map(l => `<div>• ${esc(l)}</div>`).join('');
+  $('syncBtn').disabled = syncing;
+}
+$('changesBtn').onclick = () => { paintToggles(); $('chgDlg').showModal(); paintSync(); sync() };
+$('chgClose').onclick = () => $('chgDlg').close();
+$('syncBtn').onclick = sync;
+addEventListener('online', sync);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync() });
+setInterval(() => { if (!document.hidden) sync() }, 60000);
+
+// ---------- Android back button ----------
+const App = window.Capacitor?.Plugins?.App;
+App?.addListener('backButton', () => {
+  if (!$('listMenu').hidden) return menuOpen(false);
+  const open = [...document.querySelectorAll('dialog[open]')].pop();
+  if (open) open.close(); else App.minimizeApp();
+});
+
+// ---------- web app only: backup, restore, install ----------
+const photoNames = d => Object.values(d.drinks).map(x => x.photo).filter(p => p?.startsWith('local:')).map(p => p.slice(6));
+function backupText() {
+  const photos = Object.fromEntries(photoNames(db).filter(n => webPhotos[n]).map(n => [n, webPhotos[n]]));
+  return JSON.stringify({ app: 'dinner-list', version: 1, ...Object.fromEntries(KINDS_SYNC.map(k => [k, Object.values(db[k])])), settings: db.settings, photos });
+}
+// a backup file can come from anyone, so every record is checked before it replaces anything
+function readBackup(text) {
+  let b; try { b = JSON.parse(text) } catch {}
+  if (b?.app !== 'dinner-list' || b.version !== 1) throw new Error('that is not a Dinner List backup');
+  const str = v => typeof v === 'string', num = (v, lo, hi) => v == null || typeof v === 'number' && v >= lo && v <= hi;
+  const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v), out = emptyDb();
+  for (const k of KINDS_SYNC) for (const x of Array.isArray(b[k]) ? b[k] : [null]) {
+    if (!isObj(x) || !str(x.id) || !str(x.name) || k !== 'regions' && !str(x.region) || !num(x.rating, 0, 10) || !num(x.lat, -90, 90) || !num(x.lng, -180, 180)
+      || x.photo != null && !str(x.photo) || k === 'places' && !x.deleted && x.list !== 'try' && x.rating == null) throw new Error('the backup is damaged');
+    out[k][keyOf(k, x)] = x;
+  }
+  const photos = Object.entries(isObj(b.photos) ? b.photos : {});
+  if (photos.some(([n, v]) => !str(v) || !v.startsWith('data:image/'))) throw new Error('the backup is damaged');
+  out.settings = isObj(b.settings) ? b.settings : {};
+  return { db: out, photos };
+}
+async function restore(text) {
+  const b = readBackup(text), count = d => Object.values(d.places).filter(p => !p.deleted).length;
+  if (!confirm(`Replace everything on this phone (${count(db)} places) with this backup (${count(b.db)} places)?`)) return;
+  finishPending(); await writing;
+  const old = db;
+  // draw it first: a backup the app can't show must not replace lists that work
+  try { db = b.db; render(); paintToggles(); await kvPut([['db', JSON.stringify(db)], ...b.photos.map(([n, v]) => ['photo:' + n, v])]) }
+  catch (e) { db = old; render(); paintToggles(); throw e }
+  Object.assign(webPhotos, Object.fromEntries(b.photos)); refreshAll();
+  $('backupMsg').textContent = `Restored ${count(db)} places.`;
+}
+if (WEB) {
+  document.querySelector('#chgDlg h2').textContent = 'Settings'; $('changesBtn').setAttribute('aria-label', 'Settings, backup and export');
+  document.querySelector('#listsDlg .hint').textContent = 'Tap a name to rename it. A deleted list can be restored for 7 days from ⋯ Settings.';
+  $('syncBtn').hidden = true; $('backupWrap').hidden = false;
+  const guard = (what, fn) => async () => { try { await fn() } catch (e) { if (!/cancel/i.test(e?.message || '')) $('backupMsg').textContent = `Could not ${what}: ${e?.message || e}` } };
+  $('backupBtn').onclick = guard('back up', async () => {
+    await shareFiles([{ name: `Dinner List backup ${today()}.json`, text: backupText(), type: 'application/json' }]);
+    $('backupMsg').textContent = 'Backup made. Keep the file somewhere safe, like your email or cloud drive.';
+  });
+  $('restoreBtn').onclick = () => { $('backupFile').value = ''; $('backupFile').click() };
+  $('backupFile').onchange = guard('restore', async () => { const f = $('backupFile').files[0]; if (f) await restore(await f.text()) });
+
+  navigator.serviceWorker?.register('sw.js').catch(e => console.error('offline copy failed', e));
+  navigator.storage?.persist?.();
+  const NO = 'dinner-install-no', installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+  const offer = text => { if (!installed && !load(NO, false)) { $('installText').textContent = text; $('installBar').hidden = false } };
+  // on iPhone the installed app has its own storage, so people need to install before they start a list
+  if (ios) offer('Install this first: tap Share, then Add to Home Screen. A list you start here in the browser does not move to the installed app.');
+  let prompt = null;
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; $('installBtn').hidden = false; offer('Install Dinner List on this device. It works offline.') });
+  $('installBtn').onclick = () => { prompt?.prompt(); $('installBar').hidden = true };
+  $('installNo').onclick = () => { try { localStorage.setItem(NO, 'true') } catch {} $('installBar').hidden = true };
+  addEventListener('appinstalled', () => { $('installBar').hidden = true });
+}
+
+// ---------- start: seed each region once, then sync ----------
+(async () => {
+  try { db = (await loadDb()) || db }
+  catch (e) { $('summary').textContent = 'Could not open your saved lists. Close the app and open it again. (' + (e?.message || e) + ')'; $('addBtn').hidden = true; return }
+  for (const k of KINDS_SYNC) { db[k] ??= {}; db.out[k] ??= {} }
+  db.settings ??= {};
+  if (FS) { try { photoBase = (await FS.getUri({ path: 'photos', directory: 'DATA' })).uri } catch {} }
+  if (!WEB && !db.seeded.bottles) {
+    try {
+      for (const b of await (await fetch('data/seed-bottles.json')).json()) if (!db.drinks[b.id] || db.drinks[b.id].updatedAt < b.updatedAt) db.drinks[b.id] = b;
+      db.seeded.bottles = true;
+    } catch {}
+  }
+  if (!WEB) for (const [region] of BUILTIN) {
+    if (db.seeded[region]) continue;
+    try {
+      const seed = await (await fetch(`data/seed-${region}.json`)).json();
+      for (const p of seed) { const k = pkey(p); if (!db.places[k] || db.places[k].updatedAt < p.updatedAt) db.places[k] = p }
+      db.seeded[region] = true;
+    } catch { $('summary').textContent = 'Could not load the starting list.' }
+  }
+  ready = true; save(); render(); sync();
+})();
+</script>
+
+</body></html>
