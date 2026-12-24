@@ -41,6 +41,6 @@ The maps come from outside services. Searching for a place sends its name and ar
 
 Delete it like any other app. Make a backup first if you want to keep your list.
 
-## Credits
+## License
 
-Includes [Leaflet](https://leafletjs.com) (BSD 2-Clause) and the Bricolage Grotesque and Inter fonts (SIL Open Font License 1.1).
+[MIT](LICENSE), except the parts made by others, which keep their own licenses: [Leaflet](https://leafletjs.com) (BSD 2-Clause), and the Bricolage Grotesque and Inter fonts (SIL Open Font License 1.1).
