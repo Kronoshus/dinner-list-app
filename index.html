@@ -3,8 +3,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-7t8z46+N++D/mThzBsMiPlr64du9oD7EBncKlp8YPhQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://server.arcgisonline.com; connect-src 'self' https://nominatim.openstreetmap.org; frame-src https://maps.google.com https://www.google.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-/HZZSx1M2zYIbEXuai+XAjuAZkzEBkxcBvxH5HHzV0M='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://server.arcgisonline.com; connect-src 'self' https://nominatim.openstreetmap.org; frame-src https://maps.google.com https://www.google.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Dinner List</title>
+<meta name="description" content="Your own ranked list of restaurants, bars and drinks. Saved on your phone, works offline.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -70,6 +71,10 @@ select.chip { padding-right: 8px; max-width: 170px }
 .edited { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-left: 6px }
 .empty { text-align: center; color: var(--muted); padding: 48px 16px }
 
+.guide { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; width: max-content; max-width: 100%; margin: 20px auto; text-align: left; font-size: 14px; color: var(--fg) }
+.guide dt { text-align: center }
+.guide dd { margin: 0 }
+
 .fab { position: fixed; right: max(18px, calc(env(safe-area-inset-right, 0px) + 18px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); height: 56px; padding: 0 22px; border-radius: 28px; border: 0; background: var(--accent); color: var(--accent-fg); font-weight: 700; font-size: 16px; box-shadow: 0 6px 20px rgb(0 0 0 / .25); z-index: 6 }
 
 dialog { border: 0; padding: 0; width: min(560px, 100%); max-width: 100%; max-height: 92dvh; margin: auto auto 0; border-radius: 22px 22px 0 0; background: var(--surface); color: var(--fg) }
@@ -123,7 +128,7 @@ dialog.fullmap { width: 100vw; height: 100dvh; max-width: none; max-height: none
 #lmMin { width: 100%; accent-color: var(--accent) }
 .lmmap.far .lmarea { display: none }
 
-.linkbtn { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer }
+.linkbtn { border: 0; background: none; padding: 10px 0; margin: -10px 0; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer }
 
 /* Screens opened from the top bar keep one height (Top drinks' height when it opens), so picking a filter never moves them:
    the list takes whatever room is left and scrolls. Edit place and settings are the same height and scroll, buttons at the bottom. */
@@ -134,7 +139,7 @@ dialog.tall > .sheet > * { flex: none }
 dialog.tall > .sheet > .drinks { flex: 1 1 0; min-height: 0; max-height: none }
 dialog.tallform { height: var(--tall); overflow: auto }
 dialog.tallform > .sheet { min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column }
-dialog.tallform > .sheet > .row:last-child { margin-top: auto }
+dialog.tallform > .sheet > .row:last-child { margin-top: auto; position: sticky; bottom: 0; z-index: 2; background: var(--surface); padding: 10px 0 calc(18px + env(safe-area-inset-bottom, 0px)); margin-bottom: calc(-18px - env(safe-area-inset-bottom, 0px)) }
 </style>
 <style>
 body { margin: 0; padding-top: env(safe-area-inset-top, 0px) }
@@ -165,7 +170,7 @@ body { margin: 0; padding-top: env(safe-area-inset-top, 0px) }
 .top.compact h1 { font-size: clamp(18px, 5.2vw, 23px) }
 h1, .listbtn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100% }
 .listmenu-wrap { min-width: 0 }
-.listbtn { display: block }
+.listbtn { display: block; position: relative; z-index: 1; padding: 12px 12px 8px 0; margin: -12px 0 -8px }
 .card { touch-action: pan-y; position: relative; z-index: 1 }
 .list > li { position: relative }
 .list > li[data-swipe]::before { position: absolute; inset: 0; border-radius: 14px; display: flex; align-items: center; padding: 0 22px; font-weight: 700; font-size: 15px }
@@ -220,6 +225,7 @@ h1, .listbtn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; m
 .drinks .card { box-shadow: none }
 .drinks .tile { width: 44px; height: 44px }
 .drinks .tile b { font-size: 17px }
+@media (max-width: 350px) { .stepper { gap: 6px } }
 .stepper .btn { width: auto; height: 46px; border-radius: 12px; font-size: 15px; padding: 0 16px }
 .status { font-size: 14px; color: var(--muted) }
 .status b { color: var(--fg) }
@@ -244,7 +250,7 @@ h1, .listbtn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; m
       <button class="iconbtn" id="changesBtn" aria-label="Sync and export">⋯<span class="dot" id="changeDot" hidden></span></button>
     </div>
     <div class="more" id="moreBtns"></div>
-    <input class="search" id="q" type="search" placeholder="Search name, area or notes" autocomplete="off">
+    <input class="search" id="q" type="search" aria-label="Search this list" placeholder="Search name, area or notes" autocomplete="off">
     <div class="tabs" role="tablist">
       <button role="tab" id="tab-ranked" aria-selected="true">Ranked <small id="nRanked"></small></button>
       <button role="tab" id="tab-try" aria-selected="false">To Try <small id="nTry"></small></button>
@@ -306,7 +312,7 @@ h1, .listbtn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; m
     <p class="hint" id="backupMsg" role="status" style="margin:6px 0 0">One file with all your lists, drinks and photos. Use it to move to a new phone.</p></div>
   <div><div class="eyebrow" style="margin-bottom:6px">Buttons at the top</div>
     <div class="toggles" id="toggles"></div>
-    <p class="hint" style="margin:10px 0 4px">Hold a button and drag it to move it. Drop it on 🥇🍺 Top drinks or 🦪 Oysters to put it inside. Drag it back out to give it its own button on the top bar.</p>
+    <p class="hint" style="margin:10px 0 4px">Hold a button and drag it to move it. Drop it on 🥇🍺 Top drinks, 🥇🍽️ Top foods or 🦪 Oysters to put it inside. Drag it back out to give it its own button on the top bar.</p>
     <ul class="toggles order" id="btnOrder"></ul>
     <button class="btn" id="logNew" style="margin-top:6px">＋ Add a delicacy</button></div>
   <div id="listsGoneWrap" hidden><div class="eyebrow" style="margin-bottom:6px">Recently deleted lists</div>
@@ -318,7 +324,7 @@ h1, .listbtn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; m
 <dialog id="drinksDlg" class="tall"><div class="sheet">
   <div><div class="eyebrow" id="drinksEyebrow">Drinks</div><h2 id="drinksTitle" tabindex="-1" autofocus>Drinks</h2></div>
   <div class="tabs" role="tablist" id="drinksTabs"><button role="tab" id="dtTop" aria-selected="true">🥇 Top drinks</button><button role="tab" id="dtTry" aria-selected="false">📝 To Try <small id="nTryDrinks"></small></button></div>
-  <input class="search" id="bottleQ" type="search" placeholder="Search drinks" autocomplete="off" hidden>
+  <input class="search" id="bottleQ" type="search" aria-label="Search drinks" placeholder="Search drinks" autocomplete="off" hidden>
   <div class="kinds" id="drinksKinds" hidden></div>
   <div class="hint" id="drinksKindNames" hidden></div>
   <div class="kinds" id="drinksGroups" hidden></div>
@@ -584,11 +590,14 @@ async function kv(mode, use) {
     });
   } finally { d.close() }
 }
+const UNSAVED = 'dinner-unsaved';   // the last change, kept until the database confirms it: closing the app can cut a database write short
 const kvPut = entries => kv('readwrite', s => { for (const [k, v] of entries) s.put(v, k) });
 async function loadDb() {
   if (WEB) {
+    const unsaved = localStorage.getItem(UNSAVED);
     const [keys, vals] = await kv('readonly', s => [s.getAllKeys(), s.getAll()]);
     keys.result.forEach((k, i) => { if (k.startsWith('photo:')) webPhotos[k.slice(6)] = vals.result[i] });
+    if (unsaved) return JSON.parse(unsaved);
     const i = keys.result.indexOf('db'); return i < 0 ? null : JSON.parse(vals.result[i]);
   }
   if (FS) { try { return JSON.parse((await FS.readFile({ path: DBFILE, directory: 'DATA', encoding: 'utf8' })).data) } catch {} }
@@ -599,7 +608,10 @@ function writeDb() {
   clearTimeout(saveTimer); saveTimer = null;
   if (WEB && !ready) return;   // never write over lists that did not load
   const data = JSON.stringify(db);
-  if (WEB) { writing = writing.then(() => kvPut([['db', data]])).catch(e => alert('Could not save on this phone: ' + (e?.message || e) + '. Free up some space, then make a backup in ⋯ Settings.')); return }
+  if (WEB) {
+    try { localStorage.setItem(UNSAVED, data) } catch { localStorage.removeItem(UNSAVED) }
+    writing = writing.then(() => kvPut([['db', data]])).then(() => { if (localStorage.getItem(UNSAVED) === data) localStorage.removeItem(UNSAVED) }).catch(e => alert('Could not save on this phone: ' + (e?.message || e) + '. Free up some space, then make a backup in ⋯ Settings.')); return;
+  }
   if (!FS) { try { localStorage.setItem(DBKEY, data) } catch {} return }
   // write a temp file, then rename it over the real one, so a crash never leaves a half-written file
   writing = writing.then(async () => {
@@ -608,7 +620,10 @@ function writeDb() {
     localStorage.removeItem(DBKEY);
   }).catch(e => console.error('save failed', e));
 }
-const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(writeDb, 250) };
+const save = () => {
+  if (WEB) { if (!saveTimer) { saveTimer = -1; queueMicrotask(() => { if (saveTimer) writeDb() }) } return }   // as soon as the tap is handled: a browser tab can close without warning
+  clearTimeout(saveTimer); saveTimer = setTimeout(writeDb, 250);
+};
 document.addEventListener('visibilitychange', () => { if (document.hidden) { finishPending(); if (!WEB || saveTimer) writeDb() } });
 // The web app can be open twice (a tab and the installed app): pick up what the other one saved when this one comes back.
 // shortcut: two windows side by side still overwrite each other, use a BroadcastChannel if that ever matters
@@ -705,6 +720,9 @@ function filtered(tab) {
     && (!q || [x.name, x.loc, x.notes, x.source].join(' ').toLowerCase().includes(q)));
 }
 
+const GUIDE = `Nothing here yet. Tap ＋ Add place to start.<dl class="guide">${[['🎲', 'Picks a place for you'], ['🗺️', 'Your places on a map'], ['🥇🍺', 'Your best drinks'],
+  ['🥇🍽️', 'Your best foods'], ['🦪', 'Oysters you have tried'], ['☀️', 'Switch to breakfast and lunch'], ['🧑‍🤝‍🧑', 'Lists from friends'], ['⋯', 'Backup, export and settings']].map(([e, t]) => `<dt>${e}</dt><dd>${t}</dd>`).join('')}</dl>
+  Swipe a place left for its map, or right to book a table.`;
 function render() {
   if (!curRegion()) view.region = view.home && regions().some(r => r[0] === view.home) ? view.home : (regions()[0] || BUILTIN[0])[0];
   const friend = isFriendView();
@@ -762,7 +780,7 @@ function render() {
         ${x.notes ? `<div class="note">${esc(x.notes)}</div>` : ''}
       </div>${di ? `<span class="drinkbtn" data-drinks="${esc(x.id)}" role="button" aria-label="Drinks at ${esc(x.name)}">${di}<small>${nd || '+'}</small></span>` : ''}${oy ? `<span class="drinkbtn" data-oysters="${esc(x.id)}" role="button" aria-label="Oysters at ${esc(x.name)}">🦪<small>${no || '+'}</small></span>` : ''}</button></li>`;
   }).join('')
-    : `<li class="empty">${all.length ? 'Nothing matches. Clear the search or filters.' : WEB ? 'Nothing here yet. Tap ＋ Add place to start.' : 'Your list shows up here.'}</li>`;
+    : `<li class="empty">${WEB && !all.length && !friend && view.tab === 'ranked' ? GUIDE : all.length ? 'Nothing matches. Clear the search or filters.' : WEB ? 'Nothing here yet. Tap ＋ Add place to start.' : 'Your list shows up here.'}</li>`;
 }
 
 function sourceText(s) { return !s || s === 'To Try' ? '' : s === 'Try Again' ? 'Try again' : 'via ' + s }
@@ -881,7 +899,7 @@ $('editForm').onsubmit = e => {
     put('places', { ...editing, ...rec, ord, updatedAt: now });
   }
   $('editDlg').close();
-  if (editing && rec.list !== view.tab) { view.tab = rec.list; saveView(); render() }
+  if (rec.list !== view.tab) { view.tab = rec.list; saveView(); render() }
 };
 $('addBtn').onclick = () => openEdit(null);
 
@@ -1378,7 +1396,7 @@ $('lmMissList').onclick = async e => {
   if (!f) return;
   f.disabled = true; f.textContent = '…';
   const ok = await lookUp(db.places[f.dataset.find]).catch(() => false);
-  f.textContent = ok ? '✓ Found' : 'Not found'; if (ok) { paintListMap(WEB); setTimeout(paintMissing, 700) }
+  f.textContent = ok ? '✓ Found' : navigator.onLine ? 'Not found' : 'Offline'; if (ok) { paintListMap(WEB); setTimeout(paintMissing, 700) }
 };
 $('lmFindAll').onclick = async () => {
   const btn = $('lmFindAll'), miss = places().filter(p => lm.tabs.has(p.list) && p.lat == null); let n = 0, i = 0;
@@ -1431,6 +1449,7 @@ $('resSave').onclick = () => {
 // ---------- undo bar for deletes ----------
 function deleteWithUndo(label, keys, commit) {
   finishPending();
+  if (WEB) { const shown = db; db = structuredClone(db); commit(); writeDb(); db = shown }   // stored now, in case the app closes before the undo bar ends
   pending = { keys: new Set(keys), commit, timer: setTimeout(finishPending, 3000) };
   $('snackText').textContent = label; $('snack').hidden = false;
   const bar = $('snackBar'); bar.classList.remove('run'); void bar.offsetWidth; bar.classList.add('run');
@@ -1441,7 +1460,7 @@ function finishPending() {
   const p = pending; pending = null; clearTimeout(p.timer); $('snack').hidden = true;
   p.commit(); refreshAll();
 }
-$('snackUndo').onclick = () => { if (!pending) return; clearTimeout(pending.timer); pending = null; $('snack').hidden = true; refreshAll() };
+$('snackUndo').onclick = () => { if (!pending) return; clearTimeout(pending.timer); pending = null; $('snack').hidden = true; if (WEB) save(); refreshAll() };
 function refreshAll() {
   render();
   if ($('drinksDlg').open) paintDrinks();
@@ -1549,10 +1568,10 @@ $('btnOrder').onclick = e => {
 };
 
 // shrink the title (down to 15px) when "Breakfast List" does not fit next to the buttons
-function fitTitle() {
+function fitTitle(min = 15) {
   const h = $('appName'); h.style.fontSize = '';
   let s = parseFloat(getComputedStyle(h).fontSize);
-  while (h.scrollWidth > h.clientWidth && s >= 16) h.style.fontSize = (s -= 1) + 'px';
+  while (h.scrollWidth > h.clientWidth && s >= min + 1) h.style.fontSize = (s -= 1) + 'px';
 }
 
 // Pick, the meal switch, Friends and ⋯ always sit in the top row. The other buttons join them,
@@ -1583,7 +1602,7 @@ function paintHeadButtons() {
   top.classList.add('compact');
   while (shown.length && full()) more.prepend(shown.pop());
   top.classList.toggle('compact', top.querySelectorAll('.iconbtn:not([hidden])').length >= 5);
-  fitTitle();
+  fitTitle(12);
 }
 addEventListener('resize', paintHeadButtons);
 $('mealBtn').onclick = () => {
@@ -1766,7 +1785,7 @@ $('oyList').onclick = e => {
 $('oyClose').onclick = () => $('oystersDlg').close();
 $('oyAdd').onclick = () => {
   if (isFoods()) {
-    const inside = foodsInside(), f = oneFood() || (inside.length === 1 ? inside[0] : null);
+    const inside = foodsInside(), f = oneFood() || (inside.length === 1 ? inside[0] : allLogs().length === 1 ? allLogs()[0] : null);
     if (!f) return alert('First tap the food to add to (its emoji above), then ＋ Add.');
     foodsBack = true; log = f; return openOyster(null);
   }
@@ -2094,10 +2113,10 @@ function readBackup(text) {
 async function restore(text) {
   const b = readBackup(text), count = d => Object.values(d.places).filter(p => !p.deleted).length;
   if (!confirm(`Replace everything on this phone (${count(db)} places) with this backup (${count(b.db)} places)?`)) return;
-  finishPending(); await writing;
+  finishPending(); writeDb(); await writing;
   const old = db;
   // draw it first: a backup the app can't show must not replace lists that work
-  try { db = b.db; render(); paintToggles(); await kvPut([['db', JSON.stringify(db)], ...b.photos.map(([n, v]) => ['photo:' + n, v])]) }
+  try { db = b.db; render(); paintToggles(); await kvPut([['db', JSON.stringify(db)], ...b.photos.map(([n, v]) => ['photo:' + n, v])]); localStorage.removeItem(UNSAVED) }
   catch (e) { db = old; render(); paintToggles(); throw e }
   Object.assign(webPhotos, Object.fromEntries(b.photos)); refreshAll();
   $('backupMsg').textContent = `Restored ${count(db)} places.`;
@@ -2120,7 +2139,7 @@ if (WEB) {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
   const offer = text => { if (!installed && !load(NO, false)) { $('installText').textContent = text; $('installBar').hidden = false } };
   // on iPhone the installed app has its own storage, so people need to install before they start a list
-  if (ios) offer('Install this first: tap Share, then Add to Home Screen. A list you start here in the browser does not move to the installed app.');
+  if (ios) offer('Install this first: tap Share (it can be inside the page menu), then Add to Home Screen. A list you start here in the browser does not move to the installed app.');
   let prompt = null;
   addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; $('installBtn').hidden = false; offer('Install Dinner List on this device. It works offline.') });
   $('installBtn').onclick = () => { prompt?.prompt(); $('installBar').hidden = true };
